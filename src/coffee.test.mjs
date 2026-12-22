@@ -120,8 +120,15 @@ for (const roast of ['light', 'medium', 'dark']) for (const days of [12, 38]) fo
       assert.ok(s.grind >= 1 && s.grind <= 30 && degrees >= 88 && degrees <= 96, `advice stays on the dials: ${roast} ${days} ${target} from ${start}, ${heat}`);
     }
     assert.equal(fault(s), null, `${roast}, ${days} days, ${target} g, from dial ${start} at ${heat} degrees`);
+    assert.ok(Math.abs(secondsAt(target, s.grind, s.best) - 28) <= 5, 'a shot that passes also took about 28 s');
     assert.deepEqual(seen.slice(0, 2), ['dose', 'weight']);
   }
+
+// Cold water can hide a far too fine grind. It tastes balanced, but it must not pass.
+const hidden = { grams: 36, grind: 5, best: bestDial('light', 10), warmer: 90 - HEAT.light, prep: {} };
+assert.equal(judge(36, 36, hidden.grind, hidden.best, hidden.warmer), 'balanced');
+assert.equal(fault(hidden), 'grind');
+assert.equal(retune(secondsAt(36, hidden.grind, hidden.best), 'balanced'), 'coarser');
 
 // Sound: silent at rest, tearing while air goes in, a screech only when the tip went under too soon.
 const heard = { grinding: false, pump: false, flow: 0, purging: false, pouring: false, steam: null };

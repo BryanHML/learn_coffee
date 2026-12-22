@@ -8,7 +8,7 @@ Learn to make espresso and milk drinks in a 3D Japanese café. Eight short lesso
 
 **Test the coffee maths, the sounds and the pigs' paths:** `node src/coffee.test.mjs`
 
-**Test a whole lesson:** with the café running, `node src/play.test.mjs` (needs Chrome)
+**Test lesson 8 and free practice:** with the café running, `node src/play.test.mjs` (needs Chrome)
 
 How the lessons were designed, with sources: [LESSON_DESIGN.md](LESSON_DESIGN.md)
 

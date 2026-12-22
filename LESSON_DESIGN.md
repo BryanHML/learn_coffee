@@ -74,6 +74,7 @@ Free practice is open at any time.
 - Sour, thin, quick finish = under-extracted: grind finer.
 - Bitter, dry finish = over-extracted: grind coarser.
 - Sour **and** bitter = uneven flow: fix the preparation before touching the grind.
+- A shot passes only if its time is within 5 s of 28 as well. A wrong heat can hide a wrong grind and still taste balanced, so fix the time first.
 - Never suggest more than one change at a time.
 - Check in this order: pour, dose, weight in the cup, then time and taste (the grind). A step only means something when the ones above it are right.
 - Pressing harder changes nothing. Tilt and lumps do.

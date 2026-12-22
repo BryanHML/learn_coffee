@@ -1,6 +1,7 @@
-// Opens the café in a hidden Chrome and makes a mocha, with hints and then from memory, at 6 times speed.
+// Opens the café in a hidden Chrome the size of a small laptop window and plays it with real mouse clicks, at 6 times speed:
+// a mocha in lesson 8, with hints and then from memory, and a latte in free practice.
 // Run `python serve.py`, then: node src/play.test.mjs [address]. Set CHROME if Chrome is somewhere unusual.
-// shortcut: plays one drink of lesson 8, so the other lessons are only checked for loading. Add a player per lesson when one breaks.
+// shortcut: lessons 1 to 7 are only checked for loading. Add a player per lesson when one breaks.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
@@ -16,46 +17,72 @@ function faster() {
   performance.now = now;
   window.requestAnimationFrame = (f) => next(() => f(now()));
 }
-async function play() {
-  const title = () => document.querySelector('#panel h2')?.textContent ?? '';
-  const button = (text) => [...document.querySelectorAll('.choices button')].find((b) => b.innerText.startsWith(text));
-  const tag = (text) => [...document.querySelectorAll('.part:not([hidden])')].find((b) => b.textContent === text);
-  const until = async (what, look) => {
-    for (const end = Date.now() + 20000; Date.now() < end;) {
-      const found = look();
-      if (found) return found;
+function helpers() {
+  window.title = () => document.querySelector('#panel h2')?.textContent ?? '';
+  window.until = async (what, look) => {
+    let found;
+    for (const end = Date.now() + 15000; Date.now() < end;) {
+      found = look();
+      if (found && !found.covered) return found;
       await new Promise((r) => setTimeout(r, 5));
     }
-    throw new Error(`waited too long for "${what}" at "${title()}"`);
+    throw new Error(`waited too long for "${what}" at "${title()}"${found ? `: it is under ${found.covered}` : ''}`);
   };
-  const click = async (text) => (await until(text, () => button(text))).click();
-  const makeMocha = async () => {
-    await until('first question', () => title().includes('before the espresso'));
-    await click('Chocolate');
-    await until('second question', () => title().includes('which milk'));
-    await click('Milk with thin foam');
-    await until('pouring', () => title() === 'Pour the milk');
-    (await until('milk jug', () => tag('Milk jug'))).click();
-    await until('178 ml', () => +(document.querySelector('[data-kind=pour] b')?.textContent ?? 0) >= 178);
-    (await until('stop', () => tag('Stop'))).click();
-    await until('the result', () => button('Clear up'));
-    const passed = !!document.querySelector('#panel > .stamp');
+  // Where to click the button, choice or name tag that starts with this text. Nothing may lie on top of it.
+  window.spot = async (text) => {
+    for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame); // a used tag goes away on the next frame
+    return until(text, () => {
+      const it = [...document.querySelectorAll('.choices button, .chips span, .part:not([hidden]) span')].find((b) => b.innerText.startsWith(text));
+      if (!it) return null;
+      it.scrollIntoView({ block: 'center' });
+      const r = it.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2, top = document.elementFromPoint(x, y);
+      return it.contains(top) ? { x, y } : { covered: (top?.closest('[id]') ?? top)?.id || 'something' };
+    });
+  };
+  window.number = (kind, i = 0) => +(document.querySelectorAll(`[data-kind=${kind}] b`)[i]?.textContent ?? 0);
+}
+
+// Plays the café through `js` (runs in the page) and `mouse` (a real mouse).
+async function play(js, mouse) {
+  const click = async (...texts) => { for (const text of texts) { const { x, y } = await js(`spot(${JSON.stringify(text)})`); await mouse('mousePressed', x, y); await mouse('mouseReleased', x, y); } };
+  const when = (check) => js(`until(${JSON.stringify(check)}, () => ${check})`);
+  const pour = async (ml) => { await click('Milk jug'); await when(`number('pour') >= ${ml}`); await click('Stop'); };
+  const clearUp = async () => { // resolves with whether the drink passed
+    await when(`title() !== 'Stop when it is right' && [...document.querySelectorAll('.choices button')].some((b) => b.innerText.startsWith('Clear up'))`);
+    const passed = await js(`!!document.querySelector('#panel > .stamp')`);
     await click('Clear up');
     return passed;
   };
-  await until('the café to open', () => document.getElementById('loader').classList.contains('done'));
-  await click('8'); await click('Mocha'); await click('Make it with hints');
-  const hints = await makeMocha();
+  const mocha = async () => { await click('Chocolate', 'Milk with thin foam'); await pour(176); return clearUp(); };
+  await when(`document.getElementById('loader').classList.contains('done')`);
+  await new Promise((r) => setTimeout(r, 1200)); // the curtain is still opening
+  await click('8', 'Mocha', 'Make it with hints');
+  const hints = await mocha();
   await click('Start');
-  const memory = await makeMocha();
-  const end = await until('the end', () => button('Finish lesson') && title());
+  const memory = await mocha();
+  await when(`title() === 'You know the mocha'`);
   await click('Finish lesson');
-  await until('the lesson list', () => title() === 'Learn espresso');
-  return { hints, memory, end, stamped: !!document.querySelector('.choices button:nth-child(8) .stamp') };
+  await when(`title() === 'Learn espresso'`);
+  const stamped = await js(`!!document.querySelector('.choices button:nth-child(8) .stamp')`);
+
+  await click('豚', 'Latte', 'Set the machine', 'Nothing', 'Prepare it for me', 'Brew lever');
+  await when(`number('shot') >= 35`);
+  await click('Stop', 'Use it for the latte', 'Milk with thin foam', 'Start', 'Steam knob', 'Milk jug', 'Steam knob');
+  await when(`number('milk', 1) >= 24`);
+  await click('Sink the tip');
+  await when(`number('milk') >= 58`);
+  await click('Steam off', 'Steam knob', 'Milk jug', 'Next');
+  await pour(195);
+  const latte = await clearUp();
+
+  const bar = await js(`(({ x, y, width, height }) => ({ x: x + width / 2, y: y + height / 2 }))(document.querySelector('#sound input').getBoundingClientRect())`);
+  await mouse('mouseWheel', bar.x, bar.y, { deltaX: 0, deltaY: -100 });
+  await when(`document.querySelector('#sound output').textContent === '30%'`);
+  return { hints, memory, stamped, latte };
 }
 
 const profile = mkdtempSync(join(tmpdir(), 'cafe-')), port = join(profile, 'DevToolsActivePort');
-const browser = spawn(chrome, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--window-size=1366,768', 'about:blank'], { stdio: 'ignore' });
+const browser = spawn(chrome, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', 'about:blank'], { stdio: 'ignore' });
 try {
   for (let i = 0; i < 100 && !existsSync(port); i++) await new Promise((r) => setTimeout(r, 100));
   const pages = await (await fetch(`http://127.0.0.1:${readFileSync(port, 'utf8').split('\n')[0]}/json`)).json();
@@ -68,16 +95,21 @@ try {
   };
   const send = (method, params = {}) => new Promise((r) => { waiting.set(waiting.size + 1, r); socket.send(JSON.stringify({ id: waiting.size, method, params })); });
   await send('Page.enable'); await send('Runtime.enable');
-  await send('Page.addScriptToEvaluateOnNewDocument', { source: `(${faster})()` });
+  await send('Page.addScriptToEvaluateOnNewDocument', { source: `(${faster})();(${helpers})()` });
+  await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 585, deviceScaleFactor: 1, mobile: false });
   const opened = new Promise((r) => { socket.addEventListener('message', ({ data }) => data.includes('Page.domContentEventFired') && r()); });
   const { errorText } = await send('Page.navigate', { url: process.argv[2] ?? 'http://localhost:8123/' });
   assert(!errorText, `The café is not running (${errorText}). Start it with: python serve.py`);
   await opened;
-  const { result, exceptionDetails } = await send('Runtime.evaluate', { expression: `(${play})()`, awaitPromise: true, returnByValue: true });
-  assert(!exceptionDetails, exceptionDetails?.exception?.description);
-  assert.deepEqual(result.value, { hints: true, memory: true, end: 'You know the mocha', stamped: true });
+  const js = async (expression) => {
+    const { result, exceptionDetails } = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
+    assert(!exceptionDetails, exceptionDetails?.exception?.description);
+    return result.value;
+  };
+  const mouse = (type, x, y, more = { button: 'left', clickCount: 1 }) => send('Input.dispatchMouseEvent', { type, x, y, ...more });
+  assert.deepEqual(await play(js, mouse), { hints: true, memory: true, stamped: true, latte: true });
   assert.deepEqual(errors, []);
-  console.log('lesson 8 plays from start to finish');
+  console.log('lesson 8 and free practice play from start to finish');
   socket.close();
 } finally {
   browser.kill();

@@ -296,6 +296,12 @@ async function compare(L) {
   await card({ where: L, title: `You called ${right} of 3`, text: 'Same coffee, same weight, three drinks.', extra: table(['Time', 'Result', 'Taste'], byTime), choices: ['Learn the fix'] });
 }
 
+async function prepareForYou(where, dose) {
+  look('pour');
+  card({ where, title: 'Preparing the shot', text: 'Grinding, tamping and locking in for you.' });
+  bar.rate = 4; await bar.prepare(dose); bar.rate = 1;
+}
+
 async function fix({ where, best, grind, hint }) {
   let kind = verdict(TARGET, grind, best), fails = 0;
   look('grinder');
@@ -308,9 +314,7 @@ async function fix({ where, best, grind, hint }) {
     const help = (hint || fails >= 2) && steps ? [stepHint(steps)] : [];
     look('grinder');
     grind = await setDial({ where, title, points: [...points, ...help], grind });
-    look('pour');
-    card({ where, title: 'Preparing the shot', text: 'Grinding, tamping and locking in for you.' });
-    bar.rate = 3; await bar.prepare(); bar.rate = 1;
+    await prepareForYou(where);
     const r = await shotByHand({ where, hint: true, grind, best });
     kind = judge(r.grams, TARGET, grind, best);
     const weighed = goodStop(r), fixed = weighed && kind === 'balanced';
@@ -567,7 +571,9 @@ function tasteOf(s) {
   const f = fault(s);
   if (f === 'prep') return TASTE.channel;
   if (f === 'dose') return { cup: s.prep.dose < DOSE ? 'Thin and weak, a little sharp.' : 'Very strong and heavy.' };
-  return f === 'weight' ? weightTaste(s, s.target) : TASTE[judge(s.grams, s.target ?? TARGET, s.grind, s.best, s.warmer)];
+  if (f === 'weight') return weightTaste(s, s.target);
+  const kind = judge(s.grams, s.target ?? TARGET, s.grind, s.best, s.warmer);
+  return TASTE[f && kind === 'balanced' ? 'nearly' : kind];
 }
 // With `aims`, each reading shows what it should be.
 const slip = (s, aims) => rows([
@@ -806,7 +812,7 @@ const RATIO = {
 };
 const TURN = {
   finer: 'It ran too fast. Grind finer.', coarser: 'It ran too slow. Grind coarser.',
-  hotter: 'The time is right but it is sour. Use hotter water.', cooler: 'The time is right but it is harsh. Use cooler water.',
+  hotter: 'It is sour, but the grind isn’t the problem. Use hotter water.', cooler: 'It is harsh, but the grind isn’t the problem. Use cooler water.',
 };
 const HEAT_WHY = {
   light: 'Light beans give up flavour slowly, so use about 95°',
@@ -900,18 +906,16 @@ async function fillOrder({ where, style, roast, hints }) {
   for (;;) {
     look(plain ? 'grinder' : 'heat');
     ({ grind, heat } = await setDials({ where, title, points, grind, heat }));
-    look('pour');
-    card({ where, title: 'Preparing the shot', text: 'Grinding, tamping and locking in for you.' });
-    bar.rate = 4; await bar.prepare(); bar.rate = 1;
+    await prepareForYou(where);
     const r = await shotByHand({ where, hint: true, target, grind, best, tell: hints || tries > 0 || !plain }); // from memory, the first try keeps the weight secret
-    const weighed = goodStop(r, target), warmer = heat - HEAT[roast], kind = judge(r.grams, target, grind, best, warmer), fixed = weighed && kind === 'balanced';
-    const move = retune(secondsAt(target, grind, best), kind);
+    const weighed = goodStop(r, target), warmer = heat - HEAT[roast], s = { grams: r.grams, target, grind, best, warmer, prep: {} }, fixed = !fault(s), taste = tasteOf(s);
+    const move = retune(secondsAt(target, grind, best), judge(r.grams, target, grind, best, warmer));
     await card({
-      where, stamp: fixed ? PASSED : '', title: `${pulled(r)}${weighed ? `, ${TASTE[kind].name}` : ''}`,
+      where, stamp: fixed ? PASSED : '', title: `${pulled(r)}${weighed ? `, ${taste.name}` : ''}`,
       extra: rows([
         ['Cup', weighed ? `${cap(style)}: ${RATIO[style].ratio}` : `${cap(an(style))} is ${target} g`],
         ['Strength', `About ${Math.round(strength(r.grams, grind, best, warmer))}% coffee, the rest is water`],
-        ['Taste', !fixed ? TASTE[kind].cup : plain ? RATIO[style].cup : ROAST_TASTE[roast]],
+        ['Taste', !fixed ? taste.cup : plain ? RATIO[style].cup : ROAST_TASTE[roast]],
         ['Next', fixed ? 'Nothing. Serve it.' : weighed ? TURN[move] : `Keep the settings and stop at ${target} g.`],
       ]),
       choices: [fixed ? 'Clean up' : 'Adjust'],
@@ -920,7 +924,7 @@ async function fillOrder({ where, style, roast, hints }) {
     if (fixed) { bar.setBeans('medium'); bar.setHeat(93); return tries; }
     tries++;
     title = 'Set it again';
-    points = weighed ? [`Last shot: ${pulled(r)}, ${TASTE[kind].name}`, TURN[move]] : [`Last shot: ${pulled(r)}`, `Stop at ${target} g`];
+    points = weighed ? [`Last shot: ${pulled(r)}, ${taste.name}`, TURN[move]] : [`Last shot: ${pulled(r)}`, `Stop at ${target} g`];
   }
 }
 
@@ -1169,7 +1173,7 @@ async function makeDrink({ where, d, hints, pull = espressoFor, steam = autoMilk
     for (let note = hints ? hint : '', first = true; ; first = false) {
       const got = keys[await card({ where, title, text: note, quiz: true, choices: Object.values(options) })];
       if (got === right) return first;
-      if (first) off.push(title);
+      if (first) off.push(title.split(': ')[1]);
       note = `<b>Not that.</b> ${d.why}`;
     }
   };
@@ -1201,6 +1205,7 @@ async function makeDrink({ where, d, hints, pull = espressoFor, steam = autoMilk
     await pourIt('milk');
     await bar.jugHome();
   }
+  const missed = off.filter((x) => x.endsWith('?'));
   const poor = ['espresso', 'milk'].filter((x) => off.includes(x)).join(' and the ');
   await card({
     where, stamp: off.length ? '' : PASSED, title: d.name,
@@ -1209,6 +1214,7 @@ async function makeDrink({ where, d, hints, pull = espressoFor, steam = autoMilk
       ['Foam', d.foam ? cap(d.foam) : 'None'],
       ['Taste', poor ? `Held back by the ${poor}.` : enough(ml, d.ml) ? d.taste : ml < d.ml ? 'Stronger than it should be.' : 'Weaker than it should be.'],
       ['Why', d.why],
+      ...(missed.length ? [['No pass', `Your first pick was wrong: ${missed.join(' And: ')}`]] : []),
     ]),
     choices: ['Clear up'],
   });
@@ -1264,11 +1270,7 @@ async function dialIn({ where, set, style, use }) {
     Object.assign(set, dials);
     let prep = { dose: set.dose };
     if (did) prep = await prepareByHand({ where, hints: false, aim: set.dose });
-    else {
-      look('pour');
-      card({ where, title: 'Preparing the shot', text: 'Grinding, tamping and locking in for you.' });
-      bar.rate = 4; await bar.prepare(set.dose); bar.rate = 1;
-    }
+    else await prepareForYou(where, set.dose);
     const r = await shotByHand({ where, hint: true, target, grind: set.grind, best, prep });
     const warmer = set.heat - HEAT[set.roast], s = { ...r, target, grind: set.grind, best, warmer, prep }, wrong = fault(s);
     const time = secondsAt(target, set.grind, best), move = wrong === 'grind' && retune(time, judge(r.grams, target, set.grind, best, warmer));
@@ -1335,7 +1337,7 @@ export function createLessons(options) {
         b.classList.toggle('next', next);
         b.firstChild.textContent = bar.running ? bar.running.label : NAMES[name];
         bar.targets[name].localToWorld(v.set(...ANCHOR[name])).project(camera);
-        const x = Math.min(innerWidth - 70, Math.max(document.getElementById('side').getBoundingClientRect().right + 70, (v.x + 1) / 2 * innerWidth)), y = Math.min(innerHeight - 10, Math.max(90, (1 - v.y) / 2 * innerHeight));
+        const x = Math.min(innerWidth - 70, Math.max(document.getElementById('side').getBoundingClientRect().right + 70, (v.x + 1) / 2 * innerWidth)), y = Math.min(innerHeight - 10, Math.max(140, (1 - v.y) / 2 * innerHeight)); // 140 keeps tags below the sound box
         b.style.transform = `translate(-50%, -100%) translate(${x}px, ${y}px)`;
       }
     },

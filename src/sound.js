@@ -107,7 +107,7 @@ export function createSound(box) {
   const setVolume = (to) => { // changing the volume also turns the sound back on
     volume = Math.min(100, Math.max(0, to));
     on = true;
-    show(); save(); settle();
+    show(); save(); wake();
   };
   slider.oninput = () => setVolume(+slider.value);
   // One notch of a mouse wheel is 5%. A touchpad sends many small moves, which add up smoothly.

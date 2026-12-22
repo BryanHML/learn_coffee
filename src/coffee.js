@@ -42,7 +42,7 @@ export function fault({ grams, target = TARGET, grind, best, warmer = 0, prep: {
   if (uneven) return 'prep';
   if (Math.abs(dose - DOSE) > .5) return 'dose';
   if (Math.abs(grams - target) > CLOSE) return 'weight';
-  return judge(grams, target, grind, best, warmer) === 'balanced' ? null : 'grind';
+  return retune(secondsAt(target, grind, best), judge(grams, target, grind, best, warmer)) && 'grind';
 }
 
 // Light beans are hard and usually let water through faster, dark ones slow it down.
@@ -66,6 +66,7 @@ export const TASTE = {
   balanced: { name: 'balanced', cup: 'Sweet and rounded, with a taste that stays.', reason: 'Water had the right amount of time with the coffee.', change: 'Nothing. Keep this grind.' },
   bitter: { name: 'bitter', cup: 'Harsh, like burnt toast. It leaves your mouth dry.', reason: 'Water crept through and took too much from the coffee.', change: 'Grind coarser to let the water through faster.' },
   uneven: { name: 'sour and bitter', cup: 'Sour and bitter at the same time.', reason: 'The grind is so fine that water broke through a few weak spots and missed the rest.', change: 'Grind coarser. Finer no longer helps.' },
+  nearly: { name: 'nearly right', cup: 'Close, but a little dull. Look at the time.' }, // the heat is hiding a wrong grind
   channel: { name: 'sour and bitter', cup: 'Sour and bitter at once, thin and harsh.', reason: 'Water rushed through gaps in the coffee and missed the rest.', change: 'Leave the grind alone. Prepare the coffee more evenly.' },
 };
 
@@ -75,10 +76,12 @@ export const STYLES = { ristretto: 27, espresso: TARGET, lungo: 54 };
 export const HEAT = { light: 95, medium: 93, dark: 91 }; // degrees C
 // Share of the drink that is dissolved coffee, in percent.
 export const strength = (grams, ...shot) => extraction(grams, ...shot) * DOSE / grams;
-// The one thing to change next. The grind, if the time explains the taste. If not, the heat.
+// The one thing to change next, or null when the shot is right. The grind, if the time is off or explains the taste.
+// If not, the heat. Time comes first, because a wrong heat can hide a wrong grind and still taste balanced.
 export function retune(seconds, kind) {
-  if (kind === 'balanced') return null;
   const off = seconds - IDEAL;
+  if (Math.abs(off) > 5) return off < 0 ? 'finer' : 'coarser';
+  if (kind === 'balanced') return null;
   if (kind === 'sour') return off < -2.5 ? 'finer' : 'hotter';
   return off > 2.5 || kind === 'uneven' ? 'coarser' : 'cooler';
 }
