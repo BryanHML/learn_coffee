@@ -1,6 +1,7 @@
 // Run: node src/coffee.test.mjs
 import { BACK, PLACES, trail, choose } from './trails.js';
 import { loudness } from './sound.js';
+import { pdf } from './certificate.js';
 import assert from 'node:assert/strict';
 import { CLOSE, judge, gramsAt, secondsAt, extraction, verdict, suggestSteps, fault, bestDial, firstMove, TASTE, STYLES, HEAT, strength, retune, COLD_MILK, steamMilk, milkFault } from './coffee.js';
 
@@ -139,4 +140,11 @@ assert.deepEqual(loud({ steam: { deep: true, air: 30 } }), ['hiss', 'roll']);
 assert.deepEqual(loud({ steam: { deep: true, air: 5 } }), ['hiss', 'roll', 'screech']);
 assert.deepEqual(loud({ pump: true, flow: 1.5 }), ['pump', 'trickle']);
 
-console.log('coffee model, sounds and pigs ok');
+// The certificate's PDF: every object, and the table that lists them, is where the file says it is.
+const file = Buffer.concat(pdf(new Uint8Array([255, 216, 255, 217]), 2400, 1697).map((p) => Buffer.from(p))), words = file.toString('latin1');
+const table = +words.match(/startxref\n(\d+)/)[1];
+assert.ok(words.startsWith('xref', table));
+[...words.slice(table).matchAll(/(\d{10}) 00000 n/g)].forEach(([, at], i) => assert.ok(words.startsWith(`${i + 1} 0 obj`, +at), `object ${i + 1}`));
+for (const [, length, body] of words.matchAll(/Length (\d+)>>stream\n([^]*?)\nendstream/g)) assert.equal(body.length, +length);
+
+console.log('coffee model, sounds, pigs and certificate ok');

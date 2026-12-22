@@ -1,5 +1,5 @@
 // Opens the café in a hidden Chrome the size of a small laptop window and plays it with real mouse clicks, at 6 times speed:
-// a mocha in lesson 8, with hints and then from memory, and a latte in free practice.
+// a mocha in lesson 8, with hints and then from memory, the certificate, and a latte in free practice.
 // Run `python serve.py`, then: node src/play.test.mjs [address]. Set CHROME if Chrome is somewhere unusual.
 // shortcut: lessons 1 to 7 are only checked for loading. Add a player per lesson when one breaks.
 import assert from 'node:assert/strict';
@@ -43,7 +43,7 @@ function helpers() {
 }
 
 // Plays the café through `js` (runs in the page) and `mouse` (a real mouse).
-async function play(js, mouse) {
+async function play(js, mouse, type) {
   const click = async (...texts) => { for (const text of texts) { const { x, y } = await js(`spot(${JSON.stringify(text)})`); await mouse('mousePressed', x, y); await mouse('mouseReleased', x, y); } };
   const when = (check) => js(`until(${JSON.stringify(check)}, () => ${check})`);
   const pour = async (ml) => { await click('Milk jug'); await when(`number('pour') >= ${ml}`); await click('Stop'); };
@@ -61,8 +61,14 @@ async function play(js, mouse) {
   await click('Start');
   const memory = await mocha();
   await when(`title() === 'You know the mocha'`);
+  await js(`localStorage.setItem('espresso.finished', '[1,2,3,4,5,6,7,8]')`); // as if the others were done too
   await click('Finish lesson');
-  await when(`title() === 'Learn espresso'`);
+  await when(`title() === 'Your certificate'`);
+  await type('Test Pig');
+  await click('Save as PDF');
+  await when(`document.querySelector('.say').innerText.startsWith('Saved')`);
+  await click('Back to lessons');
+  await when(`title().startsWith('All done') && !document.getElementById('certificate')`);
   const stamped = await js(`!!document.querySelector('.choices button:nth-child(8) .stamp')`);
 
   await click('豚', 'Latte', 'Set the machine', 'Nothing', 'Prepare it for me', 'Brew lever');
@@ -107,9 +113,11 @@ try {
     return result.value;
   };
   const mouse = (type, x, y, more = { button: 'left', clickCount: 1 }) => send('Input.dispatchMouseEvent', { type, x, y, ...more });
-  assert.deepEqual(await play(js, mouse), { hints: true, memory: true, stamped: true, latte: true });
+  await send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: profile });
+  assert.deepEqual(await play(js, mouse, (text) => send('Input.insertText', { text })), { hints: true, memory: true, stamped: true, latte: true });
+  assert.equal(readFileSync(join(profile, 'Pig Pig Coffee certificate.pdf'), 'latin1').slice(0, 5), '%PDF-');
   assert.deepEqual(errors, []);
-  console.log('lesson 8 and free practice play from start to finish');
+  console.log('lesson 8, the certificate and free practice play from start to finish');
   socket.close();
 } finally {
   browser.kill();

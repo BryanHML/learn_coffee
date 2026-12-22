@@ -62,6 +62,7 @@ details p { margin: 6px 0 0 !important; }
 
 /* Buttons: undyed cotton is the next step; the outlined ones soak up dye on hover */
 .choices { display: grid; gap: 10px; position: sticky; bottom: 0; padding-bottom: 6px; background: var(--weave), var(--indigo); } /* always in view, even when a card scrolls */
+.choices:has(.lesson) { position: static; gap: 8px; } /* the lesson list can be taller than the window, and would hide the title */
 .choices:empty { display: none; }
 .choices button { min-height: 50px; padding: 11px 18px; text-align: left; font-weight: 700; border-radius: 3px;
   background: linear-gradient(var(--cotton), var(--cotton)) no-repeat 0 / 0 100%; box-shadow: inset 0 0 0 2px var(--faded);
@@ -88,6 +89,13 @@ details p { margin: 6px 0 0 !important; }
 #panel > .stamp { position: absolute; right: -4px; top: 0; width: 76px; height: 76px; font-size: 22px; animation: press .38s .25s cubic-bezier(.3, 1.6, .5, 1) backwards; }
 #panel > .stamp + h2 { display: grid; align-items: center; min-height: 76px; padding-right: 84px; }
 @keyframes press { from { opacity: 0; transform: rotate(6deg) scale(2.1); } }
+
+/* Certificate: a red button on the home card, then the page beside it */
+#earned { float: right; height: 33px; padding: 0 14px; border-radius: 3px; background: var(--stamp); color: #fff; font: 700 17px/33px var(--body); transition: transform .14s var(--out); } #earned:hover { transform: translateY(-2px); }
+#certificate { position: fixed; left: calc(50% + 216px); top: calc(50% + 34px); width: min(100vw - 480px, (100vh - 116px) * 1.414); transform: translate(-50%, -50%); box-shadow: 0 16px 34px rgba(8, 10, 20, .5); animation: unroll .5s var(--out); }
+@keyframes unroll { from { opacity: 0; clip-path: inset(0 0 100% 0); } to { clip-path: inset(0 0 -20% 0); } }
+.name { display: block; margin-bottom: 16px; color: var(--quiet); }
+.name input { display: block; width: 100%; height: 48px; margin-top: 6px; padding: 0 14px; border: 0; border-radius: 3px; background: var(--cotton); color: var(--ink); font: 700 20px var(--body); }
 
 dl { margin: 0 0 18px; } dl div { display: grid; grid-template-columns: 74px 1fr; padding: 9px 0; border-top: 2px dashed var(--faded); line-height: 1.4; }
 dt { color: var(--quiet); } dd { margin: 0; } dd small { margin-left: 10px; font-size: 15px; color: var(--quiet); }

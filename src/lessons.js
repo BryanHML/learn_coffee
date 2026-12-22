@@ -1,6 +1,7 @@
 // The lessons: watch, predict, do, taste, repeat. See LESSON_DESIGN.md before changing the order.
 // Leaving a lesson resets the bar, so a promise the old lesson was waiting on simply never resolves.
 import { Vector3 } from 'three';
+import { drawCertificate, fontsFor, save } from './certificate.js';
 import { CLOSE, DOSE, FOAM, HEAT, STYLES, TARGET, TASTE, RESTED, bestDial, fault, firstMove, judge, milkFault, retune, secondsAt, strength, suggestSteps, verdict } from './coffee.js';
 
 const NAMES = { portafilter: 'Portafilter', grinder: 'Grinder', tamper: 'Tamper', lever: 'Brew lever', cup: 'Cup', knockBox: 'Knock box', needles: 'Needle tool', jug: 'Milk jug', steam: 'Steam knob', water: 'Hot water' };
@@ -147,12 +148,16 @@ async function routine({ where, hints, grind = 15, best = 15 }) {
   return { ...r, misses: misses + r.misses };
 }
 
+const certified = () => {
+  try { return JSON.parse(localStorage.getItem('espresso.certificate')); } catch { return null; } // damaged, or blocked by the browser
+};
+const allDone = (done = finished()) => LESSONS.every((l, i) => l.mark || done.has(i + 1));
 async function finish(n, { title, points, more }, again) {
   try { localStorage.setItem('espresso.finished', JSON.stringify([...finished().add(n)])); } catch {} // blocked: the lesson still ends, just without its stamp
   warm = true;
   look('work');
   if (await card({ where: `Lesson ${n}: try it in real life`, title, points, more, ask: 'One tip for a real machine', choices: ['Finish lesson', again] })) return true;
-  home();
+  if (allDone() && !certified()) certificate(); else home();
   return false;
 }
 
@@ -1297,16 +1302,57 @@ async function dialIn({ where, set, style, use }) {
   }
 }
 
+// Shown beside the café. The page is drawn again as you type.
+const sheet = document.createElement('canvas');
+sheet.id = 'certificate';
+sheet.setAttribute('role', 'img');
+// It is drawn at once, and again when the fonts for this name have arrived.
+async function certificate() {
+  const kept = certified();
+  let name = String(kept?.name ?? '');
+  const date = String(kept?.date ?? new Date().toLocaleDateString('en-AU', { dateStyle: 'long' })); // stays the day you first opened it
+  const keep = () => { try { localStorage.setItem('espresso.certificate', JSON.stringify({ name, date })); } catch {} };
+  const paint = () => {
+    drawCertificate(sheet, { name: name.trim() || 'Your name', date, lessons: LESSONS.filter((l) => !l.mark).map((l) => l.name) });
+    sheet.setAttribute('aria-label', `Certificate of completion for ${name.trim() || 'your name'}, ${date}`);
+  };
+  const draw = () => { paint(); return fontsFor(name).then(paint); };
+  onLesson(true);
+  keep();
+  draw();
+  document.body.append(sheet);
+  for (let points = ['You finished all eight lessons', 'Type your name, then save it'];;) {
+    const chosen = card({
+      where: 'Certificate', stamp: PASSED, title: 'Your certificate', points,
+      extra: '<label class="name">Your name<input maxlength="40" autocomplete="name" spellcheck="false"></label>',
+      ask: 'Where does my name go?', more: 'It stays in this browser, on this computer. Nothing is sent anywhere.',
+      choices: ['Save as PDF', 'Save as picture', 'Back to lessons'],
+    });
+    const input = panel.querySelector('.name input');
+    input.value = name;
+    input.oninput = () => { name = input.value; keep(); draw(); };
+    input.focus();
+    const i = await chosen;
+    if (i === 2) return home();
+    if (!name.trim()) { points = ['Type your name first']; continue; }
+    await draw();
+    points = [`Saved in your downloads: ${await save(sheet, i ? 'png' : 'pdf')}`];
+    if (!sheet.isConnected) return; // left while it was saving
+  }
+}
+
 function home() {
+  sheet.remove();
   waiting = null;
   tags = ROUTINE;
   bar.reset();
   onLesson(false);
   const done = finished();
   card({
-    title: 'Learn espresso', quiz: true,
+    title: allDone(done) ? 'All done <button id="earned">Certificate</button>' : 'Learn espresso', quiz: true,
     choices: LESSONS.map((l, i) => `<span class="lesson"><b>${l.mark ?? i + 1}</b><span>${l.name}</span><small>${l.about}</small>${done.has(i + 1) ? DONE : ''}</span>`),
   }).then((i) => { onLesson(true); LESSONS[i].run(); });
+  document.getElementById('earned')?.addEventListener('click', certificate);
 }
 
 export function createLessons(options) {
