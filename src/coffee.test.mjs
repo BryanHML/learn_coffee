@@ -1,4 +1,5 @@
 // Run: node src/coffee.test.mjs
+import { SPOTS, trail, choose } from './trails.js';
 import assert from 'node:assert/strict';
 import { gramsAt, secondsAt, extraction, verdict, suggestSteps, fault, bestDial, firstMove, TASTE, STYLES, HEAT, strength, retune, COLD_MILK, steamMilk, milkFault } from './coffee.js';
 
@@ -76,4 +77,17 @@ assert.equal(milkFault(steam(6, 30.5), 'thin'), null);
 assert.equal(milkFault(steam(15, 30.5), 'thick'), null);
 assert.deepEqual([steam(6, 20), steam(6, 35), steam(6, 40), steam(1, 30.5), steam(15, 30.5), steam(6, 30.5, 22)].map((m) => milkFault(m, 'thin')),
   ['cool', 'hot', 'burnt', 'flat', 'foamy', 'bubbly']);
-console.log('coffee model ok');
+
+// The pig: every way it can go keeps it on the counter and clear of what stands there.
+// [left, right, back, front] in metres, with room for the pig's own width.
+const THINGS = { machine: [-.18, .181, -.472, -.028], grinder: [-.514, -.329, -.378, -.142], jug: [.424, .558, -.235, -.109], tray: [.38, .74, -.306, -.054], cup: [.778, .942, -.062, .102], vase: [1.242, 1.358, -.418, -.302] };
+for (const from of SPOTS) for (const to of SPOTS) {
+  const way = trail(from, to);
+  for (let i = 1; i < way.length; i++) for (let k = 0; k <= 200; k++) {
+    const [x, z] = [0, 1].map((n) => way[i - 1][n] + (way[i][n] - way[i - 1][n]) * k / 200);
+    assert(Math.abs(x) < 2.4 && z > -.508 && z < .2, `the pig leaves the counter at ${x}, ${z}`);
+    for (const [name, [l, r, b, f]] of Object.entries(THINGS)) assert(!(x > l - .032 && x < r + .032 && z > b - .032 && z < f + .032), `the pig walks into the ${name} at ${x}, ${z}`);
+  }
+}
+for (const spot of SPOTS) for (const pick of [0, .5, .999]) assert(Math.hypot(...choose(spot, true, () => pick).map((v, i) => v - spot[i])) > .6);
+console.log('coffee model and pig ok');

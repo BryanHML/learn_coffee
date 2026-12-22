@@ -6,7 +6,7 @@ Learn to make espresso and milk drinks in a 3D Japanese café. Eight short lesso
 
 **Run it on your computer:** `python serve.py`, then open http://localhost:8123
 
-**Test the coffee maths:** `node src/coffee.test.mjs`
+**Test the coffee maths and the pig's paths:** `node src/coffee.test.mjs`
 
 How the lessons were designed, with sources: [LESSON_DESIGN.md](LESSON_DESIGN.md)
 

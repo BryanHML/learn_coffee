@@ -5,6 +5,7 @@ import { buildCafe, COUNTER } from './cafe.js';
 import { mat, canvasTexture, loading } from './kit.js';
 import * as kit from './equipment.js';
 import { createBar } from './bar.js';
+import { createPig } from './pig.js';
 import { createLessons } from './lessons.js';
 
 const progress = window.progress; // the loading bar in index.html
@@ -50,6 +51,8 @@ put(kit.tray(), .56, -.18, -.1);
 put(kit.milkBottle(), .63, -.22, 0, .014);
 put(kit.cup(mat.indigoGlaze), .4, .1, -.5);
 put(kit.cup(mat.celadon), .86, .02, .4);
+const pig = createPig(COUNTER);
+scene.add(pig.object);
 
 // Steam curling off a cup of espresso.
 const puff = canvasTexture(128, 128, (g) => {
@@ -144,12 +147,31 @@ const lessons = createLessons({
   },
 });
 
-// Clicking a piece of equipment does the same as its label. A drag only moves the camera.
 const ray = new THREE.Raycaster(), down = new THREE.Vector2();
+const aim = (e) => ray.setFromCamera(new THREE.Vector2(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2), camera);
+
+// True when the pointer is on the pig, or close enough for something so small, and nothing hides it.
+const heart = new THREE.Vector3();
+function onPig() {
+  heart.copy(pig.object.position).y += .035;
+  if (ray.ray.distanceToPoint(heart) > .05) return false;
+  const shown = (o) => !o || (o.visible && shown(o.parent));
+  const hit = ray.intersectObject(scene).find((h) => shown(h.object));
+  return !hit || hit.distance > camera.position.distanceTo(heart) - .08; // its snout is 7 cm in front of its middle
+}
+renderer.domElement.addEventListener('pointermove', (e) => {
+  if (e.buttons) return;
+  aim(e);
+  renderer.domElement.style.cursor = onPig() ? 'pointer' : '';
+});
+
+// Clicking a piece of equipment does the same as its label. A drag only moves the camera.
 renderer.domElement.addEventListener('pointerdown', (e) => down.set(e.clientX, e.clientY));
 renderer.domElement.addEventListener('pointerup', (e) => {
-  if (!teaching || down.distanceTo(new THREE.Vector2(e.clientX, e.clientY)) > 6) return;
-  ray.setFromCamera(new THREE.Vector2(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2), camera);
+  if (down.distanceTo(new THREE.Vector2(e.clientX, e.clientY)) > 6) return;
+  aim(e);
+  if (onPig()) return pig.flee();
+  if (!teaching) return;
   const entries = Object.entries(bar.targets), hit = ray.intersectObjects(entries.map(([, o]) => o))[0];
   for (let o = hit?.object; o; o = o.parent) {
     const found = entries.find(([, target]) => target === o);
@@ -171,7 +193,9 @@ resize();
 
 let before = 0;
 function frame(now) {
-  renderer.shadowMap.needsUpdate = bar.busy;
+  const pigMoved = pig.moving;
+  pig.update((now - before) / 1000, now / 1000, teaching || calm.matches);
+  if (bar.busy || pig.moving || pigMoved) renderer.shadowMap.needsUpdate = true; // three.js clears it after drawing
   bar.update((now - before) / 1000);
   before = now;
   if (!calm.matches) {
@@ -221,12 +245,15 @@ async function captureReflections() {
   await prepare(scene);
   progress(92);
   scene.environmentIntensity = .5;
+  pig.object.visible = false; // it moves, so its reflection must not stay behind
   cafe.setOutsideBrightness(3.2);
   for (let i = 0; i < 2; i++) {
     scene.environment = pmrem.fromScene(scene, 0, .1, 60, { size, position }).texture;
     await breathe();
   }
   cafe.setOutsideBrightness(1);
+  pig.object.visible = true;
+  renderer.shadowMap.needsUpdate = true;
   scene.environmentIntensity = 1;
 }
 
