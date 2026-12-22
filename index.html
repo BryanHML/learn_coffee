@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Espresso Trainer</title>
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/dela-gothic-one@5/400.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/zen-maru-gothic@5/500.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/zen-maru-gothic@5/700.css">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.188.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<nav aria-label="Camera views" id="views"></nav>
+<section id="side" aria-label="Lesson">
+  <div class="cloth">
+    <header><span id="where"></span><button id="leave">Leave</button></header>
+    <div id="stitches" role="img" hidden></div>
+    <div id="panel"></div>
+  </div>
+  <div class="flaps" aria-hidden="true"><i></i><i></i><i></i></div>
+</section>
+<div id="parts" role="group" aria-label="Equipment"></div>
+
+<div id="loader">
+  <div class="half" aria-hidden="true"><b lang="ja">豚豚</b></div>
+  <div class="half" aria-hidden="true"><b lang="ja">珈琲</b></div>
+  <div class="middle">
+    <svg class="sticker" viewBox="0 0 240 240" aria-hidden="true">
+      <defs>
+        <g id="cup">
+          <path d="M44 104h128v34c0 36-24 60-64 60s-64-24-64-60z"/>
+          <path d="M170 116h14c16 0 24 9 24 22s-10 25-30 25h-12" fill="none" stroke-width="15"/>
+          <ellipse cx="108" cy="207" rx="80" ry="11"/>
+        </g>
+        <g id="steam" fill="none" stroke-width="9" stroke-linecap="round">
+          <path d="M82 84c-9-11 9-19 0-31"/><path d="M108 78c-10-13 10-22 0-37"/><path d="M134 84c-9-11 9-19 0-31"/>
+        </g>
+      </defs>
+      <g fill="#fff" stroke="#fff" stroke-width="22" stroke-linejoin="round"><use href="#cup"/></g>
+      <g stroke="#fff"><use href="#steam" style="stroke-width:26px"/></g>
+      <path d="M170 116h14c16 0 24 9 24 22s-10 25-30 25h-12" fill="none" stroke="#fff" stroke-width="34"/>
+      <g class="steam" stroke="#8fa3c8"><use href="#steam"/></g>
+      <ellipse cx="108" cy="207" rx="80" ry="11" fill="#9db5a8"/>
+      <path d="M170 116h14c16 0 24 9 24 22s-10 25-30 25h-12" fill="none" stroke="#c8351d" stroke-width="15"/>
+      <path d="M44 104h128v34c0 36-24 60-64 60s-64-24-64-60z" fill="#c8351d"/>
+      <path d="M52 176c14 14 34 22 56 22s42-8 56-22c-17 6-36 9-56 9s-39-3-56-9z" fill="#a32814"/>
+      <ellipse cx="108" cy="104" rx="64" ry="13" fill="#f3efe6"/>
+      <ellipse cx="108" cy="105" rx="54" ry="9" fill="#4a2413"/>
+      <g class="eyes" fill="#1b1514"><circle cx="84" cy="144" r="6.5"/><circle cx="132" cy="144" r="6.5"/></g>
+      <path d="M99 153q9 9 18 0" fill="none" stroke="#1b1514" stroke-width="5" stroke-linecap="round"/>
+      <g fill="#ff9d86"><ellipse cx="70" cy="158" rx="9" ry="5.5"/><ellipse cx="146" cy="158" rx="9" ry="5.5"/></g>
+    </svg>
+    <p id="status" role="status">Opening the café</p>
+    <div class="bar" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100"><i></i></div>
+    <span id="percent" aria-hidden="true">0%</span>
+  </div>
+</div>
+<script>
+  // Shared with main.js. Reaching 100 opens the curtain.
+  const loader = document.getElementById('loader');
+  function progress(percent) {
+    loader.querySelector('.bar').setAttribute('aria-valuenow', percent);
+    loader.querySelector('.bar i').style.transform = `scaleX(${percent / 100})`;
+    document.getElementById('percent').textContent = `${percent}%`;
+    if (percent === 100) setTimeout(() => loader.classList.add('done'), 350); // let the bar be seen full
+  }
+  progress(5);
+  // Shown when the page is opened as a file, offline, or without WebGL.
+  const fail = (e) => {
+    if (e.target?.rel === 'stylesheet' && e.target.href.includes('fontsource')) return; // the café works without its fonts
+    if (loader.classList.contains('done')) return;
+    loader.classList.add('failed');
+    document.getElementById('status').textContent = 'The café could not load. Open it through the local server, and check your internet connection and that WebGL is on.';
+  };
+  addEventListener('error', fail, true);
+  addEventListener('unhandledrejection', fail);
+</script>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

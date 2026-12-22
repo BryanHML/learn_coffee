@@ -1,0 +1,13 @@
+# 豚豚珈琲 (pig pig coffee)
+
+Learn to make espresso and milk drinks in a 3D Japanese café. Eight short lessons, each one to watch, do with hints, or do from memory.
+
+**Open it:** https://bryanhml.github.io/learn_coffee/ (made for a laptop or desktop)
+
+**Run it on your computer:** `python serve.py`, then open http://localhost:8123
+
+**Test the coffee maths:** `node src/coffee.test.mjs`
+
+How the lessons were designed, with sources: [LESSON_DESIGN.md](LESSON_DESIGN.md)
+
+Built with [three.js](https://threejs.org). Wood and plaster textures from [Poly Haven](https://polyhaven.com) (CC0). The window view was made with AI.
