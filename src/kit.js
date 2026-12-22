@@ -10,7 +10,8 @@ export function loadTexture(url, srgb = false) {
   const t = new THREE.Texture();
   t.flipY = false;
   t.onUpdate = () => { t.onUpdate = null; t.image.close(); }; // the graphics card has its copy
-  loading.push(loader.loadAsync(url).then((image) => { t.image = image; t.needsUpdate = true; return t; }));
+  const get = () => loader.loadAsync(url); // tried twice, so one dropped connection does not close the café
+  loading.push(get().catch(get).then((image) => { t.image = image; t.needsUpdate = true; return t; }));
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.anisotropy = 8;
   if (srgb) t.colorSpace = THREE.SRGBColorSpace;
