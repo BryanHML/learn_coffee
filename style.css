@@ -139,8 +139,10 @@ nav button::after { content: ""; position: absolute; left: 20px; right: 20px; bo
 nav button:hover, nav button[aria-pressed="true"] { color: var(--cotton); }
 nav button:hover::after { transform: scaleX(.35); } nav button[aria-pressed="true"]::after { transform: none; }
 
-#sound { position: fixed; right: 24px; top: 24px; min-height: 44px; padding: 0 18px; font-weight: 700; color: var(--quiet); background: var(--weave), var(--indigo); box-shadow: 0 10px 18px rgba(8, 10, 20, .35); transition: color .15s; }
-#sound:hover { color: var(--cotton); }
+#sound { position: fixed; right: 24px; top: 24px; display: flex; align-items: center; margin: 0; padding-right: 16px; font-weight: 700; color: var(--quiet); background: var(--weave), var(--indigo); box-shadow: 0 10px 18px rgba(8, 10, 20, .35); }
+#sound button { min-width: 108px; min-height: 44px; padding: 0 16px; text-align: left; transition: color .15s; } #sound button:hover { color: var(--cotton); }
+#sound input { width: 110px; height: 44px; } #sound input::-webkit-slider-thumb { width: 14px; height: 22px; } #sound input::-moz-range-thumb { width: 14px; height: 22px; }
+#sound output { width: 46px; margin: 0; font: inherit; text-align: right; } #sound.off :is(input, output) { opacity: .45; }
 
 /* Name tags on the equipment, each on a string so it does not hide the part */
 .part { position: fixed; left: 0; top: 0; padding: 0 0 26px; font-weight: 700; white-space: nowrap; }

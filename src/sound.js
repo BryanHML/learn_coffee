@@ -34,8 +34,8 @@ export const loudness = ({ grinding, pump, flow, purging, pouring, steam }) => (
   screech: +!!(steam?.deep && steam.air < FOAM.thin[0]), // sunk before enough air went in
 });
 
-// The instruments. Works in any audio context, so a test can listen in.
-export function instruments(ctx) {
+// The instruments, playing into `out`. Works in any audio context, so a test can listen in.
+export function instruments(ctx, out = ctx.destination) {
   const make = (sample) => {
     const buffer = ctx.createBuffer(1, ctx.sampleRate * 3, ctx.sampleRate), data = buffer.getChannelData(0);
     for (let i = 0; i < data.length; i++) data[i] = sample();
@@ -53,7 +53,7 @@ export function instruments(ctx) {
     const volume = new GainNode(ctx, { gain: 0 });
     for (const [kind, type, frequency, Q, gain, tone] of layers)
       source(kind, tone).connect(new BiquadFilterNode(ctx, { type, frequency, Q })).connect(new GainNode(ctx, { gain })).connect(volume);
-    volume.connect(ctx.destination);
+    volume.connect(out);
     return { name, volume, now: 0 };
   });
   return {
@@ -66,32 +66,59 @@ export function instruments(ctx) {
         const volume = new GainNode(ctx, { gain: loud }), s = source(hiss ? 'hiss' : 'sine', frequency);
         volume.gain.setValueAtTime(loud, t);
         volume.gain.exponentialRampToValueAtTime(.0005, t + length);
-        (hiss ? s.connect(new BiquadFilterNode(ctx, { type: 'bandpass', frequency })) : s).connect(volume).connect(ctx.destination);
+        (hiss ? s.connect(new BiquadFilterNode(ctx, { type: 'bandpass', frequency })) : s).connect(volume).connect(out);
         s.stop(t + length);
       }
     },
   };
 }
 
-export function createSound(button) {
-  let on = true, ctx = null, play = null;
-  try { on = localStorage.getItem('espresso.sound') !== 'off'; } catch {} // storage blocked by the browser
-  const label = () => { button.textContent = `Sound ${on ? 'on' : 'off'}`; };
+// `box` holds the on/off button, the volume bar and its number.
+export function createSound(box) {
+  const [button, slider, number] = box.children;
+  let on = true, volume = 25, ctx = null, master = null, play = null;
+  try { // fails if the browser blocks storage
+    on = localStorage.getItem('espresso.sound') !== 'off';
+    volume = Math.min(100, Math.max(0, parseFloat(localStorage.getItem('espresso.volume') ?? 25) || 0));
+  } catch {}
+  const show = () => {
+    button.textContent = `Sound ${on ? 'on' : 'off'}`;
+    slider.value = volume;
+    number.textContent = `${Math.round(volume)}%`;
+    box.classList.toggle('off', !on);
+    master?.gain.setTargetAtTime(volume / 100, ctx.currentTime, .03);
+  };
+  const save = () => { try { localStorage.setItem('espresso.sound', on ? 'on' : 'off'); localStorage.setItem('espresso.volume', volume); } catch {} };
   // Browsers allow sound only after a click or a key press. A hidden page goes quiet, because the café stands still there.
   const settle = () => (on && !document.hidden ? ctx?.resume() : ctx?.suspend());
   const wake = () => {
-    if (on && !ctx) { ctx = new AudioContext(); play = instruments(ctx); }
+    if (on && !ctx) {
+      ctx = new AudioContext();
+      master = new GainNode(ctx, { gain: volume / 100 });
+      master.connect(ctx.destination);
+      play = instruments(ctx, master);
+    }
     settle();
   };
   button.onclick = () => { // the click then reaches the window and wakes or quiets the sound
     on = !on;
-    label();
-    try { localStorage.setItem('espresso.sound', on ? 'on' : 'off'); } catch {}
+    show(); save();
   };
+  const setVolume = (to) => { // changing the volume also turns the sound back on
+    volume = Math.min(100, Math.max(0, to));
+    on = true;
+    show(); save(); settle();
+  };
+  slider.oninput = () => setVolume(+slider.value);
+  // One notch of a mouse wheel is 5%. A touchpad sends many small moves, which add up smoothly.
+  box.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    if (e.deltaY) setVolume(volume - Math.min(5, Math.max(-5, e.deltaY / 20)));
+  }, { passive: false });
   addEventListener('click', wake);
   addEventListener('keydown', wake);
   document.addEventListener('visibilitychange', settle);
-  label();
+  show();
   const running = () => ctx?.state === 'running'; // otherwise knocks would pile up and all sound at once later
   return {
     update(heard) { if (running()) play.set(loudness(heard)); },
