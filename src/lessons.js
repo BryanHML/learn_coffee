@@ -1083,49 +1083,79 @@ const BASES = { none: 'Nothing', chocolate: 'Chocolate', water: 'Hot water' }, M
 const enough = (ml, want) => Math.abs(ml - want) <= Math.max(7, want * .15);
 const flowFor = (ml) => Math.min(20, Math.max(5, ml / 8)); // slower for small amounts, so you can stop in time
 
+// Pick a drink, then watch it, make it with hints, or make it from memory.
 async function lessonEight() {
-  const L = 'Lesson 8';
+  const L = 'Lesson 8', drinks = Object.values(DRINKS), row = (name, about) => `<span class="lesson plain"><span>${name}</span><small>${about}</small></span>`;
   await warmUp(L);
-  look('drink');
-  const start = await card({
-    where: L, title: 'Drinks',
-    points: ['Every one starts with the same double espresso', 'What changes is the milk, the foam and the cup'],
-    choices: ['Watch three made', 'Make drinks with hints', 'Make drinks from memory'],
-  });
-  if (!start) await watchDrinks(L);
-
-  if (start !== 2) {
-    await card({ where: L, title: 'The menu', extra: menu(), more: 'Cafés differ, and there is no single rule. These are common sizes for a double espresso.', choices: ['Take an order'] });
-    await makeDrink({ where: `${L}: with hints, 1 of 2`, d: DRINKS[oneOf(['flatWhite', 'cappuccino'])], hints: true });
-    await makeDrink({ where: `${L}: with hints, 2 of 2`, d: DRINKS[oneOf(['mocha', 'americano'])], hints: true });
-    await card({ where: L, title: 'Now from memory', points: ['Three orders', 'You choose what goes in, and how much'], choices: ['Start'] });
-  }
   for (;;) {
-    let wrong = 0;
-    // One without plain milk, one with thick foam, one with thin.
-    const orders = [oneOf(['mocha', 'americano']), oneOf(['macchiato', 'cappuccino']), oneOf(['cortado', 'flatWhite', 'latte'])].sort(() => Math.random() - .5);
-    for (const [i, key] of orders.entries()) wrong += await makeDrink({ where: `${L}: from memory, ${i + 1} of 3`, d: DRINKS[key], hints: false });
-    if (!await finish(8, {
-      title: wrong <= 1 ? 'You know the menu' : 'Three drinks made',
-      points: [wrong ? `${wrong} ${wrong === 1 ? 'thing' : 'things'} to fix next time` : 'Everything right', 'Make one for someone you like', 'Ask them: more coffee or more milk?'],
-      more: 'Pour from a little height to mix, then bring the jug close to the surface to draw with the foam.',
-    }, 'Three more orders')) return;
+    look('drink');
+    const d = drinks[await card({ where: L, title: 'Pick a drink', quiz: true, choices: [...drinks.map((x) => row(x.name, x.taste)), row('Surprise orders', 'Three drinks, from memory')] })];
+    if (!(d ? await oneDrink(L, d) : await surprise(L))) return;
   }
 }
+
+// Both resolve with false once the lesson is finished, and true to go back to the menu.
+async function oneDrink(L, d) {
+  const starts = ['Watch it made', 'Make it with hints', 'Make it from memory'], back = 'Pick another drink';
+  const start = await card({ where: L, title: d.name, points: ['It starts with a double espresso', 'What goes in, and how much, makes the drink'], choices: [...starts, back] });
+  if (start === 3) return true;
+  if (!start) {
+    await watchDrink(`${L}: watch`, d);
+    const next = await card({ where: L, title: `Your turn: ${d.name.toLowerCase()}`, choices: [...starts.slice(1), back] });
+    if (next === 2) return true;
+    if (next === 1) return fromMemory(L, d);
+  }
+  if (start !== 2) {
+    await makeDrink({ where: `${L}: with hints`, d, hints: true });
+    if (await card({ where: L, title: 'Now from memory', points: ['No amounts shown', 'You choose what goes in, and when to stop'], choices: ['Start', back] })) return true;
+  }
+  return fromMemory(L, d);
+}
+async function fromMemory(L, d) {
+  return drinksMade(await makeDrink({ where: `${L}: from memory`, d, hints: false }), `You know the ${d.name.toLowerCase()}`, `${d.name} made`);
+}
+async function surprise(L) {
+  await card({ where: L, title: 'Three surprise orders', extra: menu(), more: 'Cafés differ, and there is no single rule. These are common sizes for a double espresso.', choices: ['Hide the menu and start'] });
+  // One without plain milk, one with thick foam, one with thin.
+  const orders = [oneOf(['mocha', 'americano']), oneOf(['macchiato', 'cappuccino']), oneOf(['cortado', 'flatWhite', 'latte'])].sort(() => Math.random() - .5);
+  let wrong = 0;
+  for (const [i, key] of orders.entries()) wrong += await makeDrink({ where: `${L}: from memory, ${i + 1} of 3`, d: DRINKS[key], hints: false });
+  return drinksMade(wrong, 'You know the menu', 'Three drinks made');
+}
+const drinksMade = (wrong, right, made) => finish(8, {
+  title: wrong ? made : right,
+  points: [wrong ? `${wrong} ${wrong === 1 ? 'thing' : 'things'} to fix next time` : 'Everything right', 'Make one for someone you like', 'Ask them: more coffee or more milk?'],
+  more: 'Pour from a little height to mix, then bring the jug close to the surface to draw with the foam.',
+}, 'Pick another drink');
 
 const menu = () => `<table class="tight"><thead><tr><th scope="col">Drink</th><th scope="col">Add</th><th scope="col">Foam</th></tr></thead><tbody>${Object.values(DRINKS).map((d) => `<tr><th scope="row">${d.name}</th><td>${d.ml} ml ${d.foam ? 'milk' : 'water'}${d.base === 'chocolate' ? ', chocolate' : ''}</td><td>${d.foam ?? 'none'}</td></tr>`).join('')}</tbody></table>`;
 
-// Makes a drink by itself at speed.
-async function autoDrink({ where, d }) {
-  bar.setDrink(d.size);
-  await espressoFor(where);
-  await autoMilk({ where, foam: d.foam, ml: Math.max(150, d.ml) });
+// Makes a drink by itself at speed, then says why it is made that way.
+async function watchDrink(where, d) {
+  const pour = async (what, shape) => {
+    card({ where, title: d.name, points: [what === 'milk' ? `${d.ml} ml of milk, ${d.foam} foam` : `${d.ml} ml of hot water first`], extra: live('pour', d.ml) });
+    await bar.startPour(what, { flow: flowFor(d.ml), full: d.ml, shape, stopAt: d.ml });
+  };
   look('drink');
-  card({ where, title: d.name, points: [`${d.ml} ml of milk, ${d.foam} foam`], extra: live('pour', d.ml) });
-  bar.rate = 2; await bar.jugToCup();
-  await bar.startPour('milk', { flow: flowFor(d.ml), full: d.ml, shape: d.foam === 'thin' ? 'heart' : 'cap', stopAt: d.ml });
-  await bar.jugHome(); bar.rate = 1;
+  bar.setDrink(d.size);
+  if (d.base === 'chocolate') { card({ where, title: 'Chocolate goes in first', points: ['The hot espresso will melt it'] }); await Promise.all([bar.chocolate(12), bar.wait(2200)]); }
+  if (d.base === 'water') {
+    look('tap'); card({ where, title: 'Cup under the hot water' });
+    await bar.underTap(); await pour('water'); look('drink'); await bar.backFromTap();
+  }
+  await espressoFor(where);
+  if (d.foam) {
+    await autoMilk({ where, foam: d.foam, ml: Math.max(180, d.ml * 1.15) });
+    look('drink');
+    card({ where, title: 'The milk is ready' });
+    bar.rate = 2; await bar.jugToCup();
+    await pour('milk', d.foam === 'thin' ? 'heart' : 'cap');
+    await bar.jugHome(); bar.rate = 1;
+  }
+  await card({ where, title: d.name, extra: rows([['In it', contents(d)], ['Taste', d.taste], ['Why', d.why]]), choices: ['Clear up'] });
+  await tidy(where);
 }
+const contents = (d) => `${d.base === 'chocolate' ? 'Chocolate, espresso, ' : d.base ? `${d.ml} ml of hot water, then espresso` : 'Espresso, '}${d.foam ? `${d.ml} ml of milk, ${d.foam} foam` : ''}`;
 // The espresso is pulled in its own small cup, because a big one does not fit under the spouts.
 async function espressoFor(where) {
   look('spout');
@@ -1136,16 +1166,6 @@ async function espressoFor(where) {
   bar.rate = 3; look('drink'); await bar.serve();
   card({ where, title: 'Into the drink cup', points: ['A bigger cup won’t fit under these spouts'] });
   bar.rate = 1.6; await bar.tipIn(); bar.rate = 1;
-}
-
-async function watchDrinks(L) {
-  const line = [['flatWhite', 'Next: the same cup, thicker foam'], ['cappuccino', 'Next: more milk'], ['latte', 'See the whole menu']];
-  for (const [i, [key, next]] of line.entries()) {
-    const d = DRINKS[key], where = `${L}: drink ${i + 1} of 3`;
-    await autoDrink({ where, d });
-    await card({ where, title: d.name, extra: rows([['Milk', `${d.ml} ml, ${d.foam} foam`], ['Taste', d.taste], ['Why', d.why]]), choices: [next] });
-    await tidy(where);
-  }
 }
 
 // Decide what goes in, pour it yourself. Resolves with the number of things that were off.
@@ -1163,7 +1183,7 @@ async function makeDrink({ where, d, hints }) {
       note = `<b>Not that.</b> ${d.why}`;
     }
   };
-  const recipe = `${d.base === 'chocolate' ? 'Chocolate, espresso, ' : d.base ? 'Hot water, then espresso' : 'Espresso, '}${d.foam ? `${d.ml} ml of milk, ${d.foam} foam` : ''}`;
+  const recipe = contents(d);
   await ask(`${d.name}: what goes in before the espresso?`, BASES, base, recipe);
   let ml = 0;
   const pourIt = async (what) => {
