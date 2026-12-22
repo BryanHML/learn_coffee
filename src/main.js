@@ -21,6 +21,8 @@ renderer.shadowMap.needsUpdate = true;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.15;
 document.body.prepend(renderer.domElement);
+// After a graphics card reset the pictures are gone (kit.js frees its copies), so load them again.
+renderer.domElement.addEventListener('webglcontextrestored', () => location.reload());
 renderer.domElement.setAttribute('role', 'img');
 renderer.domElement.setAttribute('aria-label', '3D view of an espresso machine on a café counter, with rice fields, a river and a castle outside the window');
 

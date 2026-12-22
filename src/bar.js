@@ -148,7 +148,6 @@ export function createBar(scene, { machine, grinder, tamperMat, needleTool, scal
     targets: { portafilter, grinder, tamper, needles, lever, cup: scale, knockBox, jug, steam: steamKnob, water: waterKnob },
     wait: (ms) => tween(ms),
     get busy() { return jobs.length > 0 || shot !== null || dosing !== null || steaming !== null || pouring !== null; },
-    get shot() { return shot; },
     // What is running, which part to press next, and what that does: { on, seconds, label }.
     get running() {
       if (shot) return { on: 'lever', seconds: shot.seconds, label: 'Stop' };
@@ -231,7 +230,7 @@ export function createBar(scene, { machine, grinder, tamperMat, needleTool, scal
     // Grinding by hand: runs until stopped.
     startGrind() { dosing = { seconds: 0 }; falling.visible = true; },
     stopGrind() { dosing = null; falling.visible = false; },
-    addCoffee(g) { const from = dose; return tween(350, (k) => { dose = from + g * k; heap(dose); }); },
+    addCoffee(g) { const from = dose; return tween(350, (k) => { dose = Math.max(0, from + g * k); heap(dose); }); },
     toMat: () => move(portafilter, 1000, [FORK[0], .17, -.08, .1], MAT),
     // Leaves this many lumps on top of the coffee.
     setClumps(n) { clumps.children.forEach((c, i) => { c.visible = i < n; }); },

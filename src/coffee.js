@@ -33,6 +33,10 @@ export function verdict(grams, grind, best = 15, warmer = 0) {
   return e < 18.3 ? 'sour' : e > 20.7 ? 'bitter' : 'balanced';
 }
 
+// A stop this close to the target counts as right, so the taste is judged as if it were exact.
+export const CLOSE = 2; // grams either side
+export const judge = (grams, target, ...shot) => verdict(Math.abs(grams - target) <= CLOSE ? target : grams, ...shot);
+
 // The first thing to fix, in the order a barista checks. Until the earlier ones are right, time can't be trusted.
 export function fault({ grams, grind, best, prep: { dose = DOSE, uneven = 0 } }) {
   if (uneven) return 'prep';

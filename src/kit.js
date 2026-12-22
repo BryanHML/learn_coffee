@@ -51,10 +51,12 @@ brushed.wrapS = brushed.wrapT = THREE.RepeatWrapping;
 const std = (o) => new THREE.MeshStandardMaterial(o);
 const phys = (o) => new THREE.MeshPhysicalMaterial(o);
 
+const darkWood = scanned('dark_wood', { color: 0x9c8878 }), handleWood = darkWood.clone(); // a clone shares the pictures
+handleWood.setValues({ color: 0xd9b89c, clearcoat: .6, clearcoatRoughness: .2 });
+
 export const mat = {
   counter: scanned('wood_table_001', { specularIntensity: .4, normalScale: new THREE.Vector2(.5, .5) }),
-  darkWood: scanned('dark_wood', { color: 0x9c8878 }),
-  handleWood: scanned('dark_wood', { color: 0xd9b89c, clearcoat: .6, clearcoatRoughness: .2 }),
+  darkWood, handleWood,
   floor: scanned('wood_floor'),
   plaster: scanned('plastered_wall', { color: 0xf3e8d6 }),
   steel: phys({ color: 0xc6ccd3, metalness: 1, roughness: .34, roughnessMap: brushed, anisotropy: .5 }),
@@ -69,7 +71,6 @@ export const mat = {
   indigoGlaze: phys({ color: 0x24344f, roughness: .3, clearcoat: .9, clearcoatRoughness: .1, side: THREE.DoubleSide }),
   glass: phys({ color: 0xffffff, roughness: .03, transparent: true, side: THREE.DoubleSide, depthWrite: false }),
   milk: phys({ color: 0xfaf6ec, roughness: .35, clearcoat: .4 }),
-  coffee: phys({ color: 0x1d0d06, roughness: .1, clearcoat: 1 }),
   bean: phys({ color: 0xffffff, roughness: .5, clearcoat: .25, clearcoatRoughness: .4 }),
 };
 

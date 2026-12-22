@@ -1,7 +1,7 @@
 // Run: node src/coffee.test.mjs
 import { SPOTS, trail, choose } from './trails.js';
 import assert from 'node:assert/strict';
-import { gramsAt, secondsAt, extraction, verdict, suggestSteps, fault, bestDial, firstMove, TASTE, STYLES, HEAT, strength, retune, COLD_MILK, steamMilk, milkFault } from './coffee.js';
+import { CLOSE, judge, gramsAt, secondsAt, extraction, verdict, suggestSteps, fault, bestDial, firstMove, TASTE, STYLES, HEAT, strength, retune, COLD_MILK, steamMilk, milkFault } from './coffee.js';
 
 assert.equal(Math.round(secondsAt(36, 15)), 28);
 for (const g of [8, 15, 23]) assert.ok(Math.abs(gramsAt(secondsAt(30, g), g) - 30) < 1e-9, 'time and weight agree');
@@ -52,6 +52,10 @@ for (const roast of ['light', 'medium', 'dark']) for (let days = 0; days <= 40; 
 // Ratio: less water is stronger. At the espresso grind a ristretto is sour and a lungo bitter.
 assert.deepEqual(Object.values(STYLES).map((g) => verdict(g, 15)), ['sour', 'balanced', 'bitter']);
 assert.ok(strength(27, 12) > strength(36, 15) && strength(36, 15) > strength(54, 18));
+// With the grind the hint asks for, every stop that counts as close enough tastes right.
+for (const target of Object.values(STYLES)) for (let off = -CLOSE; off <= CLOSE; off += .5)
+  assert.equal(judge(target + off, target, 15 + suggestSteps(secondsAt(target, 15))), 'balanced', `${target} g, stopped ${off} g off`);
+assert.equal(judge(20, 27, 13), 'sour', 'a far too early stop is still sour');
 // Heat: the right time can still taste wrong, and then only the heat fixes it.
 assert.equal(verdict(36, 12, 12, 90 - HEAT.light), 'sour');
 assert.equal(verdict(36, 18, 18, 95 - HEAT.dark), 'bitter');
