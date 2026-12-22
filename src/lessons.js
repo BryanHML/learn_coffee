@@ -30,6 +30,7 @@ const LESSONS = [
   { name: 'Ratio and heat', about: 'Ristretto, espresso, lungo', run: lessonSix },
   { name: 'Milk', about: 'Steam it thin or thick', run: lessonSeven },
   { name: 'Drinks', about: 'Build the café menu', run: lessonEight },
+  { mark: '<span lang="ja">豚</span>', name: 'Free practice', about: 'Any beans, any drink', run: freePractice },
 ];
 
 let bar, look, onLesson, panel, labels, waiting = null, readout = null, tags = ROUTINE;
@@ -81,7 +82,7 @@ const SHOW = {
   milk: () => `<span><b>${Math.round(bar.milk.temp)}</b> °C</span><span><b>+${Math.round(bar.milk.air)}</b> %</span>`,
   pour: (of) => `<span><b>${Math.round(bar.poured)}</b> ${of ? `of ${of} ` : ''}ml</span>`,
 };
-const READOUT = live('shot', TARGET), DOSE_READOUT = live('dose', DOSE);
+const READOUT = live('shot', TARGET);
 
 // Waits for the right piece of equipment. Two misses bring the hint back.
 function pick(step, hint) {
@@ -123,11 +124,11 @@ const rows = (list) => `<dl>${list.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</
 const table = (heads, list, look = '') => `<table class="${look}"><thead><tr>${heads.map((h) => `<th scope="col">${h}</th>`).join('')}</tr></thead><tbody>${list.map(([first, ...rest]) => `<tr><th scope="row">${first}</th>${rest.map((c) => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
 const tasteTable = (t) => rows([['Taste', t.cup], ['Why', t.reason], ['Next', t.change]]);
 const stepHint = (n) => `Try about <b>${Math.abs(n)} step${Math.abs(n) === 1 ? '' : 's'} ${n < 0 ? 'finer' : 'coarser'}</b>`;
-function weightTaste(r) {
-  if (goodStop(r)) return { cup: 'Sweet and rounded, with a taste that stays.', reason: `You stopped within ${CLOSE} g of the target.`, change: 'Nothing. Do that again.' };
-  return r.grams < TARGET
-    ? { cup: 'Small and intense, a little sharp.', reason: 'The shot stopped early, before the sweeter part came through.', change: `Wait until the scale reads ${TARGET} g.` }
-    : { cup: 'Thin and watery, a little bitter.', reason: 'The water kept running after the good part was over.', change: `Stop sooner, at ${TARGET} g.` };
+function weightTaste(r, target = TARGET) {
+  if (goodStop(r, target)) return { cup: 'Sweet and rounded, with a taste that stays.', reason: `You stopped within ${CLOSE} g of the target.`, change: 'Nothing. Do that again.' };
+  return r.grams < target
+    ? { cup: 'Small and intense, a little sharp.', reason: 'The shot stopped early, before the sweeter part came through.', change: `Wait until the scale reads ${target} g.` }
+    : { cup: 'Thin and watery, a little bitter.', reason: 'The water kept running after the good part was over.', change: `Stop sooner, at ${target} g.` };
 }
 
 // The whole routine by hand. Resolves with { grams, seconds, misses }.
@@ -265,11 +266,12 @@ async function lessonTwo() {
   }
 }
 
-async function tidy(where) {
+async function tidy(where, keepDrink = false) {
   look('work');
   card({ where, title: 'Cleaning up' });
   bar.rate = 3; await bar.clean(); bar.rate = 1;
-  bar.emptyCup(); bar.clearDrink();
+  bar.emptyCup();
+  if (!keepDrink) bar.clearDrink();
 }
 
 async function compare(L) {
@@ -326,17 +328,17 @@ async function fix({ where, best, grind, hint }) {
 }
 
 const slider = (name, unit, value, min, max, low, high) => `<label class="dial"><span>${name} <output>${value}</output>${unit}</span><input type="range" min="${min}" max="${max}" step="1" value="${value}"><span class="ends"><span>${low}</span><span>${high}</span></span></label>`;
-// Resolves with the settings chosen. The heat slider only shows when a heat is given.
-async function setDials({ where, title, points, grind, heat }) {
+// Resolves with the settings chosen and `did`, the button pressed. The heat and dose sliders only show when given.
+async function setDials({ grind, heat, dose, choices = ['Pull the shot'], ...rest }) {
   const done = card({
-    where, title, points,
-    extra: slider('Dial', '', grind, 1, 30, 'Finer, slower', 'Coarser, faster') + (heat ? slider('Heat', '°', heat, 88, 96, 'Cooler', 'Hotter') : ''),
-    choices: ['Pull the shot'],
+    ...rest, choices,
+    extra: slider('Dial', '', grind, 1, 30, 'Finer, slower', 'Coarser, faster') + (heat ? slider('Heat', '°', heat, 88, 96, 'Cooler', 'Hotter') : '')
+      + (dose ? slider('Dose', '&nbsp;g', dose, 15, 21, 'Less coffee', 'More coffee') : ''),
   });
-  const inputs = [...panel.querySelectorAll('input')], apply = [(v) => bar.setGrind(v), (v) => bar.setHeat(v)];
+  const inputs = [...panel.querySelectorAll('input')], apply = [(v) => bar.setGrind(v), (v) => bar.setHeat(v), () => {}];
   inputs.forEach((input, i) => { input.oninput = () => { panel.querySelectorAll('output')[i].textContent = input.value; apply[i](+input.value); }; });
-  await done;
-  return { grind: +inputs[0].value, heat: +inputs[1]?.value };
+  const did = await done;
+  return { grind: +inputs[0].value, heat: +inputs[1]?.value, dose: +inputs[2]?.value, did };
 }
 const setDial = async (options) => (await setDials(options)).grind;
 
@@ -365,8 +367,8 @@ const BED = (() => {
   ].join('')}</div>`;
 })();
 
-// You weigh, stir and tamp. Resolves with { dose, lumps, tilt, misses }.
-async function prepareByHand({ where, hints }) {
+// You weigh, stir and tamp; the rest up to the shot is done for you. Resolves with { dose, lumps, tilt, misses, uneven }.
+async function prepareByHand({ where, hints, aim = DOSE }) {
   tags = ['grinder', 'needles', 'tamper'];
   let misses = 0;
   const ask = async (n) => {
@@ -382,7 +384,7 @@ async function prepareByHand({ where, hints }) {
   bar.setClumps(lumps);
   await ask(0);
   bar.startGrind();
-  card({ where, step: 1, of: 3, title: 'Stop at 18 g', points: ['Press the grinder again'], extra: DOSE_READOUT });
+  card({ where, step: 1, of: 3, title: `Stop at ${aim} g`, points: ['Press the grinder again'], extra: live('dose', aim) });
   await pick(PREP[0], true);
   bar.stopGrind();
   for (;;) {
@@ -436,7 +438,11 @@ async function prepareByHand({ where, hints }) {
     note = 'Not level yet.';
   }
   await bar.pressTamper();
-  return { dose, lumps, tilt, misses };
+  card({ where, title: 'Rinse, lock in, cup under', text: 'You know these steps, so they are done for you.' });
+  look('machine');
+  bar.rate = 3; await bar.flush(); await bar.lockIn(); await bar.cupUnder(); bar.rate = 1;
+  const uneven = Math.min(.35, (lumps > 2 ? .06 * lumps : 0) + (level(tilt) ? 0 : .04 * Math.abs(tilt)));
+  return { dose, lumps, tilt, misses, uneven };
 }
 
 async function lessonThree() {
@@ -455,11 +461,7 @@ async function lessonThree() {
   if (start === 1) await card({ where: L, title: 'What goes wrong in the basket', extra: BED, points: ['Lumps and tilt leave easy paths for water', 'It tastes <b>sour and bitter</b> at once'], choices: ['Prepare it'] });
   for (;;) {
     const where = `${L}: ${hints ? 'with hints' : 'from memory'}`;
-    const { dose, lumps, tilt, misses } = await prepareByHand({ where, hints });
-    card({ where, title: 'Rinse, lock in, cup under', text: 'You know these steps, so they are done for you.' });
-    look('machine');
-    bar.rate = 3; await bar.flush(); await bar.lockIn(); await bar.cupUnder(); bar.rate = 1;
-    const uneven = Math.min(.35, (lumps > 2 ? .06 * lumps : 0) + (level(tilt) ? 0 : .04 * Math.abs(tilt)));
+    const { dose, lumps, tilt, misses, uneven } = await prepareByHand({ where, hints });
     const r = await shotByHand({ where, hint: true, grind: 15, best: 15, prep: { dose, uneven } });
     const even = !uneven, passed = even && doseOk(dose) && goodStop(r);
     await card({
@@ -565,7 +567,7 @@ function tasteOf(s) {
   const f = fault(s);
   if (f === 'prep') return TASTE.channel;
   if (f === 'dose') return { cup: s.prep.dose < DOSE ? 'Thin and weak, a little sharp.' : 'Very strong and heavy.' };
-  return f === 'weight' ? weightTaste({ grams: s.grams }) : TASTE[verdict(s.grams, s.grind, s.best)];
+  return f === 'weight' ? weightTaste(s, s.target) : TASTE[judge(s.grams, s.target ?? TARGET, s.grind, s.best, s.warmer)];
 }
 // With `aims`, each reading shows what it should be.
 const slip = (s, aims) => rows([
@@ -930,7 +932,7 @@ const FOAMS = {
 const MILK = [
   { on: 'steam', act: 'purge', view: 'steam', title: 'Purge the wand', points: ['A short burst of steam', 'It blows out water'], more: 'Steam turns back into water while the wand waits. That water would thin your milk.', clue: 'There is water in the wand. Blow it out first.' },
   { on: 'jug', act: 'toWand', view: 'steam', title: 'Bring the milk up', points: ['Cold milk, about half a jug', 'Tip just under the surface'], more: 'Cold milk gives you more time before it gets too hot. Half a jug leaves room for the milk to grow.', clue: 'The wand is clear. What do you want to heat?' },
-  { on: 'steam', view: 'steam', title: 'Steam on', points: ['You hear a soft tearing sound', 'That is air going in'], more: 'At the surface the steam drags air into the milk. That air becomes the foam.', clue: 'The jug is in place. Turn on the steam.' },
+  { on: 'steam', view: 'steam', title: 'Steam on', points: ['You hear a soft tearing sound', 'That is air going in'], more: 'At the surface the steam drags air into the milk. That air becomes the foam. A screech means the tip went under too soon.', clue: 'The jug is in place. Turn on the steam.' },
   { on: 'steam', act: 'wipe', view: 'milk', title: 'Wipe and purge', points: ['Wipe the wand at once', 'One more burst of steam'], more: 'Milk dries onto the hot metal within seconds, and gets sucked up inside the wand.', clue: 'There is milk on the wand. Clean it now.' },
   { on: 'jug', act: 'swirl', view: 'milk', title: 'Tap and swirl', points: ['Tap to pop big bubbles', 'Swirl until it shines like wet paint'], more: 'Foam floats up and separates within seconds. Swirling keeps milk and foam as one smooth liquid.', clue: 'The wand is clean. Now the milk needs mixing.' },
 ];
@@ -939,7 +941,7 @@ const MILK_SAY = {
   hot: ['Drinkable, but less sweet.', 'Stop a little sooner, at 60°.'],
   cool: ['Lukewarm, and the foam won’t hold.', 'Keep going until 60°.'],
   bubbly: ['Big, dry bubbles that sit on top.', 'Add all the air early, while the jug still feels cool.'],
-  flat: ['Hot milk with almost no foam.', 'Leave the tip at the surface a little longer.'],
+  flat: ['Hot milk with almost no foam.', 'Leave the tip at the surface a little longer. If it screeches, no air is going in.'],
   foamy: ['A stiff cap of foam, hard to pour.', 'Sink the tip sooner.'],
 };
 const DEPTHS = (() => {
@@ -1014,10 +1016,10 @@ async function watchMilk(L) {
 }
 
 // Resolves with true when the milk came out right.
-async function steamByHand({ where, foam, hints }) {
+async function steamByHand({ where, foam, hints, ml }) {
   const want = FOAMS[foam];
   tags = ['steam', 'jug'];
-  bar.freshMilk();
+  bar.freshMilk(ml);
   look('milk');
   await card({ where, title: `${want.name}, for ${want.for}`, points: hints ? [`The milk should grow by ${want.grow}`, 'Stop at 60°'] : ['You know how much air, and how hot'], choices: ['Start'] });
   const ask = async (step, no) => {
@@ -1156,7 +1158,8 @@ async function espressoFor(where) {
 }
 
 // Decide what goes in, pour it yourself. Resolves with the number of things that were off.
-async function makeDrink({ where, d, hints }) {
+// `pull` and `steam` make the espresso and the milk. They resolve with false when it did not come out right.
+async function makeDrink({ where, d, hints, pull = espressoFor, steam = autoMilk }) {
   const base = d.base ?? 'none', foam = d.foam ?? 'none', off = [];
   bar.setDrink(d.size);
   look('drink');
@@ -1188,28 +1191,108 @@ async function makeDrink({ where, d, hints }) {
   };
   if (base === 'chocolate') { card({ where, title: 'Chocolate goes in first' }); await bar.chocolate(12); }
   if (base === 'water') { look('tap'); card({ where, title: 'Cup under the hot water' }); await bar.underTap(); await pourIt('water'); look('drink'); await bar.backFromTap(); }
-  await espressoFor(where);
+  if (await pull(where) === false) off.push('espresso');
   await ask(`${d.name}: which milk?`, MILKS, foam, recipe);
   if (d.foam) {
-    await autoMilk({ where, foam: d.foam, ml: Math.max(180, d.ml * 1.15) });
+    if (await steam({ where, foam: d.foam, ml: Math.max(180, d.ml * 1.15) }) === false) off.push('milk');
     look('drink');
     card({ where, title: 'The milk is ready' });
     await bar.jugToCup();
     await pourIt('milk');
     await bar.jugHome();
   }
+  const poor = ['espresso', 'milk'].filter((x) => off.includes(x)).join(' and the ');
   await card({
     where, stamp: off.length ? '' : PASSED, title: d.name,
     extra: rows([
       ['Poured', `${Math.round(ml)} ml${enough(ml, d.ml) ? '' : `<small>aim for ${d.ml} ml</small>`}`],
       ['Foam', d.foam ? cap(d.foam) : 'None'],
-      ['Taste', enough(ml, d.ml) ? d.taste : ml < d.ml ? 'Stronger than it should be.' : 'Weaker than it should be.'],
+      ['Taste', poor ? `Held back by the ${poor}.` : enough(ml, d.ml) ? d.taste : ml < d.ml ? 'Stronger than it should be.' : 'Weaker than it should be.'],
       ['Why', d.why],
     ]),
     choices: ['Clear up'],
   });
   await tidy(where);
   return off.length;
+}
+
+// Free practice: any beans, any drink, your own settings. It says how the shot tasted; the advice stays folded away.
+const BAGS = { 12: 'Rested, 12 days', 38: 'Old, 38 days' };
+const chips = (name, options, value) => `<fieldset class="chips"><legend>${name}</legend>${Object.entries(options).map(([key, label]) => `<label><input type="radio" name="${name}" value="${key}"${key === value ? ' checked' : ''}><span>${label}</span></label>`).join('')}</fieldset>`;
+
+async function freePractice() {
+  const where = 'Free practice', set = { roast: 'medium', days: '12', drink: 'espresso', grind: 15, heat: 93, dose: DOSE };
+  const names = Object.fromEntries([...Object.keys(STYLES).map((k) => [k, cap(k)]), ...Object.entries(DRINKS).map(([k, d]) => [k, d.name])]);
+  bar.setGrind(set.grind);
+  for (;;) {
+    look('beans');
+    const ready = card({
+      where, title: 'What are you making?', choices: ['Set the machine'],
+      extra: chips('Beans', Object.fromEntries(ROASTS.map((r) => [r, cap(r)])), set.roast) + chips('Bag', BAGS, set.days) + chips('Drink', names, set.drink),
+    });
+    const chosen = (name) => panel.querySelector(`[name=${name}]:checked`).value;
+    for (const input of panel.querySelectorAll('[name=Beans]')) input.onchange = () => bar.setBeans(input.value);
+    await ready;
+    Object.assign(set, { roast: chosen('Beans'), days: chosen('Bag'), drink: chosen('Drink') });
+    const d = DRINKS[set.drink];
+    if (d) await makeDrink({
+      where, d, hints: false, steam: (milk) => steamByHand({ ...milk, hints: false }),
+      async pull() {
+        const good = await dialIn({ where, set, style: 'espresso', use: `Use it for the ${d.name.toLowerCase()}` });
+        look('drink');
+        await bar.tipIn();
+        return good;
+      },
+    });
+    else {
+      await dialIn({ where, set, style: set.drink, use: 'Clean up' });
+      await tidy(where);
+    }
+  }
+}
+
+// Set the machine, pull a shot, taste it, as often as you like. Keeps the settings in `set`.
+// Resolves with whether the shot you kept was right. It is still in its cup.
+async function dialIn({ where, set, style, use }) {
+  const target = STYLES[style], best = bestDial(set.roast, +set.days);
+  const title = `${cap(style)}: ${target}&nbsp;g`;
+  let points = [`${cap(set.roast)} beans, ${set.days} days old`], ask = 'Where do I start?';
+  let more = [`${DOSE} g fits this basket.`, set.roast === 'medium' ? 'Dial 15 suits a rested medium roast.' : ROAST_WHY[set.roast], ageWhy(set.roast, +set.days), `${HEAT_WHY[set.roast]}.`].join(' ');
+  for (;;) {
+    look('grinder');
+    const { did, ...dials } = await setDials({ where, title, points, more, ask, ...set, choices: ['Prepare it for me', 'Prepare it by hand'] });
+    Object.assign(set, dials);
+    let prep = { dose: set.dose };
+    if (did) prep = await prepareByHand({ where, hints: false, aim: set.dose });
+    else {
+      look('pour');
+      card({ where, title: 'Preparing the shot', text: 'Grinding, tamping and locking in for you.' });
+      bar.rate = 4; await bar.prepare(set.dose); bar.rate = 1;
+    }
+    const r = await shotByHand({ where, hint: true, target, grind: set.grind, best, prep });
+    const warmer = set.heat - HEAT[set.roast], s = { ...r, target, grind: set.grind, best, warmer, prep }, wrong = fault(s);
+    const time = secondsAt(target, set.grind, best), move = wrong === 'grind' && retune(time, judge(r.grams, target, set.grind, best, warmer));
+    const advice = {
+      prep: 'One side gushed. Stir out every lump and level the tamper before you press.',
+      dose: `Use ${DOSE} g. Any other amount changes the time too, so you can’t judge the grind.`,
+      weight: `Keep the settings and stop at ${target} g.`,
+      grind: `${TURN[move]}${move === 'finer' || move === 'coarser' ? ` ${stepHint(suggestSteps(time))}.` : ''}`,
+    }[wrong];
+    const again = await card({
+      where, stamp: wrong ? '' : PASSED, title: pulled(r),
+      extra: rows([
+        ['Dose', `${prep.dose.toFixed(1)} g`],
+        ['Strength', `About ${Math.round(strength(r.grams, set.grind, best, warmer) * prep.dose / DOSE)}% coffee`],
+        ['Taste', wrong ? tasteOf(s).cup : style === 'espresso' ? ROAST_TASTE[set.roast] : RATIO[style].cup],
+      ]),
+      points: wrong ? ['What would you change?'] : [], more: advice, ask: 'Show me the answer',
+      choices: wrong ? ['Adjust and pull again', use] : [use, 'Pull another'],
+    }) === (wrong ? 0 : 1);
+    if (!again) return !wrong;
+    await tidy(where, true);
+    points = [`Last shot: ${pulled(r)}, ${wrong ? 'not right yet' : 'balanced'}`];
+    more = advice; ask = 'Show me the answer';
+  }
 }
 
 function home() {
@@ -1220,7 +1303,7 @@ function home() {
   const done = finished();
   card({
     title: 'Learn espresso', quiz: true,
-    choices: LESSONS.map((l, i) => `<span class="lesson"><b>${i + 1}</b><span>${l.name}</span><small>${l.about}</small>${done.has(i + 1) ? DONE : ''}</span>`),
+    choices: LESSONS.map((l, i) => `<span class="lesson"><b>${l.mark ?? i + 1}</b><span>${l.name}</span><small>${l.about}</small>${done.has(i + 1) ? DONE : ''}</span>`),
   }).then((i) => { onLesson(true); LESSONS[i].run(); });
 }
 

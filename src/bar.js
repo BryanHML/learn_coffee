@@ -17,7 +17,7 @@ const JUG_ML = 180, SPOUT = [-.051, .109, 0]; // cold milk to start with, and wh
 const ROAST = { light: 0x9a6c40, medium: 0x5c3a22, dark: 0x2e1c13 }; // beans in the hopper
 const DARK = new THREE.Color(0x3a1806), GOLD = new THREE.Color(0xc08a45);
 
-export function createBar(scene, { machine, grinder, tamperMat, needleTool, scale, cup, knockBox, jug, drink }, calm) {
+export function createBar(scene, { machine, grinder, tamperMat, needleTool, scale, cup, knockBox, jug, drink }, calm, hit) {
   const portafilter = machine.getObjectByName('portafilter'), lever = machine.getObjectByName('brewPaddle');
   const needle = machine.getObjectByName('brewGauge').getObjectByName('needle');
   const dial = grinder.getObjectByName('grindDial'), tamper = tamperMat.getObjectByName('tamper');
@@ -159,6 +159,13 @@ export function createBar(scene, { machine, grinder, tamperMat, needleTool, scal
     get poured() { return pouring?.ml ?? 0; },
     // Where steam should rise from, and how much.
     get warm() { return steaming ? { from: jug, amount: 1 } : drink.visible && recipe.coffee ? { from: drink, amount: 1 } : { from: cup, amount: Math.min(1, grams / 20) }; },
+    // What is making noise now, for sound.js.
+    get heard() {
+      return {
+        grinding: falling.visible, pump: shot !== null || water.visible, flow: shot?.flow ?? 0,
+        purging: jet.visible, pouring: liquid.visible || water.visible, steam: steaming && { deep: steaming.deep, air: milk.air },
+      };
+    },
     get dose() { return dose; },
     get grams() { return grams; },
     get time() { return time; },
@@ -215,6 +222,7 @@ export function createBar(scene, { machine, grinder, tamperMat, needleTool, scal
     },
     setHeat: (degrees) => machine.userData.showHeat(degrees),
     async takeOut() {
+      hit('lock');
       await turn(portafilter, 'y', -.7, 450);
       await move(portafilter, 1500, [0, .2, -.1, -.6], [-.08, .2, .1, -.3], [-.38, .2, .03, 0], [FORK[0], .175, FORK[2] + .05, .1], FORK);
     },
@@ -256,6 +264,7 @@ export function createBar(scene, { machine, grinder, tamperMat, needleTool, scal
       await Promise.all([move(tamper, 550, [x, .067, z, 0]), tween(550, (k) => { mound.scale.y = 1 - k * .5; })]);
       mound.visible = clumps.visible = false;
       bed.rotation.z = tilt;
+      hit('tamp');
       await move(tamper, 500, [x, .15, z, 0]);
       await Promise.all([turn(tamper, 'z', 0, 400), move(tamper, 500, tamperHome)]);
     },
@@ -268,9 +277,11 @@ export function createBar(scene, { machine, grinder, tamperMat, needleTool, scal
       await move(tamper, 600, [x, .15, z, 0], [x, .083, z, 0]);
       await Promise.all([move(tamper, 550, [x, .067, z, .8]), tween(550, (k) => { mound.scale.y = 1 - k * .5; })]);
       mound.visible = clumps.visible = false;
+      hit('tamp');
       await move(tamper, 700, [x, .15, z, .4], tamperHome);
     },
     async flush() {
+      hit('click');
       await turn(lever, 'y', .95, 200);
       water.visible = true;
       await tween(2000);
@@ -280,22 +291,26 @@ export function createBar(scene, { machine, grinder, tamperMat, needleTool, scal
     async lockIn() {
       await move(portafilter, 1200, [-.3, .19, .1, -.4], [-.06, .2, .08, -.7], [0, .205, -.1, -.7], [0, .236, -.12, -.7]);
       await turn(portafilter, 'y', 0, 450);
+      hit('lock');
     },
     async cupUnder() {
       bar.emptyCup();
       await move(scale, 1200, [.15, .12, .16, -.1], [.02, .115, .05, 0], CUP_TRAY);
+      hit('clink');
     },
-    serve: () => move(scale, 1200, [.02, .115, .05, 0], [.15, .12, .16, -.1], CUP_HOME),
+    async serve() { await move(scale, 1200, [.02, .115, .05, 0], [.15, .12, .16, -.1], CUP_HOME); hit('clink'); },
 
     // Resolves with { grams, seconds } when stopped, or at `stopAt`.
     startShot(grind, best, stopAt = FULL, prep = {}) {
       bars = 9;
+      hit('click');
       turn(lever, 'y', .95, 200);
       return new Promise((done) => { shot = { grind, best, stopAt, prep, seconds: 0, flow: 0, done }; });
     },
     stopShot() {
       const { done, seconds } = shot;
       shot = null; bars = 0;
+      hit('click');
       turn(lever, 'y', .1, 200);
       done({ grams, seconds });
     },
@@ -306,6 +321,7 @@ export function createBar(scene, { machine, grinder, tamperMat, needleTool, scal
       await turn(portafilter, 'z', Math.PI, 350);
       for (let i = 0; i < 2; i++) {
         await move(portafilter, 130, [x, .115, z, 0]);
+        hit('knock');
         grounds.visible = false; dose = 0;
         await move(portafilter, 160, [x, .16, z, 0]);
       }
@@ -352,7 +368,7 @@ export function createBar(scene, { machine, grinder, tamperMat, needleTool, scal
     },
     async swirl() { // tap out the big bubbles, then keep it moving so it stays one smooth liquid
       const [x, y, z, a] = JUG_HOME;
-      for (let i = 0; i < 2; i++) { await move(jug, 180, [x, y + .025, z, a]); await move(jug, 90, JUG_HOME); }
+      for (let i = 0; i < 2; i++) { await move(jug, 180, [x, y + .025, z, a]); await move(jug, 90, JUG_HOME); hit('tap'); }
       await tween(1500, (k) => {
         const w = k * Math.PI * 8, r = .011 * Math.sin(k * Math.PI);
         jug.position.x = x + Math.cos(w) * r; jug.position.z = z + Math.sin(w) * r;
@@ -371,9 +387,10 @@ export function createBar(scene, { machine, grinder, tamperMat, needleTool, scal
     },
     async underTap() {
       await Promise.all([move(drink, 1500, [.15, .15, .2, -.5], [-.12, .15, .1, -1.4], UNDER_TAP), turn(tap, 'y', .6, 600)]);
+      hit('clink');
       machine.updateMatrixWorld(true);
     },
-    async backFromTap() { await move(drink, 1400, [-.12, .15, .1, -1.2], [.15, .15, .2, -.5], DRINK); tap.rotation.y = 0; },
+    async backFromTap() { await move(drink, 1400, [-.12, .15, .1, -1.2], [.15, .15, .2, -.5], DRINK); hit('clink'); tap.rotation.y = 0; },
     // Tips the espresso from its cup into the drink.
     async tipIn() {
       const [x, , z] = DRINK, h = rimOf(drink), g = grams;

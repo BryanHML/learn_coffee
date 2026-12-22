@@ -46,7 +46,15 @@ Each session opens with one shot from an earlier lesson, without hints.
 
 Built: all eight lessons (`src/lessons.js`, coffee model in `src/coffee.js`, self-check `node src/coffee.test.mjs`).
 Run it with `python serve.py`, then open http://localhost:8123.
-Free practice and sound are not built yet.
+
+**Free practice** has no steps. You choose beans, bag, drink, grind, heat and dose, then taste and decide what to change.
+The answer is folded away, because people who know the basics gain more from working it out themselves [1].
+It names one change at a time, in the checking order below.
+
+**Sound** (`src/sound.js`) is made in code: grinder, pump, pour, steam, knocks. It follows what is moving at the bar.
+It teaches one thing: milk tears softly while air goes in, and screeches when the tip goes under too soon [25].
+
+Progress is saved in the browser, so each computer keeps its own.
 
 Cleaning is part of the routine from lesson 1 (flush, wipe, purge), not a lesson at the end.
 Free practice is open at any time.
@@ -101,6 +109,7 @@ the categories look alike. It did not clearly help for tastes, and no study foun
 | Milk grows by a quarter to a third (flat white, latte) or two thirds (cappuccino) | [24] | Medium |
 | Air first at the surface, then tip deeper to roll | [23] | High |
 | Air added after 40° stays as big bubbles | Common barista advice, from general knowledge. The pages read did not give a temperature | Low for the number |
+| A screech means the tip is too deep and no air is going in | [25], search summaries only. Old or reheated milk can do it too | Medium |
 | Steaming takes about 30 s | Our own choice. Real machines vary a lot | Low |
 | Drink sizes | [24] for flat white, latte and cappuccino; search summaries only for the rest. Cafés differ | Conventions |
 
@@ -109,7 +118,7 @@ Steaming in lesson 8 is done for you; lesson 7 is where you practise it.
 
 ## What a simulator cannot teach
 
-Real taste, the feel of tamping, and the sound and feel of steaming milk. Each lesson therefore ends with a
+Real taste, the feel of tamping and of steaming milk, and the exact sound of your own machine. Each lesson therefore ends with a
 small real-world task, such as ordering an espresso and naming it sour, balanced or bitter.
 
 ## How sure we are
@@ -146,5 +155,6 @@ small real-world task, such as ordering an espresso and naming it sour, balanced
 22. Perfect Daily Grind, cappuccino milk temperature: https://perfectdailygrind.com/2019/02/what-temperature-should-your-cappuccino-milk-be/
 23. Five Senses, steaming milk at home: https://fivesenses.com.au/blogs/news/how-to-steam-better-milk-at-home
 24. Arla, flat white, latte and cappuccino: https://arlafoods.co.uk/brands/arla-barista/articles/flat-white-vs-latte-vs-cappuccino
+25. CoffeeGeek, screaming steam wands: https://coffeegeek.com/blog/techniques/are-you-screaming-your-steam-wand-shouldnt-be-either/
 
 Sources 8 to 24 were read through a tool that summarises pages, so check the wording before quoting them.

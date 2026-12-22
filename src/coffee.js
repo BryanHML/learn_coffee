@@ -38,11 +38,11 @@ export const CLOSE = 2; // grams either side
 export const judge = (grams, target, ...shot) => verdict(Math.abs(grams - target) <= CLOSE ? target : grams, ...shot);
 
 // The first thing to fix, in the order a barista checks. Until the earlier ones are right, time can't be trusted.
-export function fault({ grams, grind, best, prep: { dose = DOSE, uneven = 0 } }) {
+export function fault({ grams, target = TARGET, grind, best, warmer = 0, prep: { dose = DOSE, uneven = 0 } }) {
   if (uneven) return 'prep';
   if (Math.abs(dose - DOSE) > .5) return 'dose';
-  if (Math.abs(grams - TARGET) > 2) return 'weight';
-  return verdict(grams, grind, best) === 'balanced' ? null : 'grind';
+  if (Math.abs(grams - target) > CLOSE) return 'weight';
+  return judge(grams, target, grind, best, warmer) === 'balanced' ? null : 'grind';
 }
 
 // Light beans are hard and usually let water through faster, dark ones slow it down.

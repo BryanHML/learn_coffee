@@ -6,6 +6,7 @@ import { mat, canvasTexture, loading } from './kit.js';
 import * as kit from './equipment.js';
 import { createBar } from './bar.js';
 import { createPigs } from './pig.js';
+import { createSound } from './sound.js';
 import { createLessons } from './lessons.js';
 
 const progress = window.progress; // the loading bar in index.html
@@ -45,7 +46,8 @@ const knockBox = put(kit.knockBox(), -.56, .08), tamperMat = put(kit.tamperOnMat
 const needleTool = put(kit.needleTool(), -.23, .1);
 const scale = put(kit.scale(), .21, .1);
 const jug = put(kit.milkJug(), 0, 0), drink = put(kit.drinkCup(), 0, 0);
-const bar = createBar(scene, { machine, grinder, tamperMat, needleTool, scale, cup, knockBox, jug, drink }, calm);
+const sound = createSound(document.getElementById('sound'));
+const bar = createBar(scene, { machine, grinder, tamperMat, needleTool, scale, cup, knockBox, jug, drink }, calm, sound.hit);
 put(kit.beanJar(0x8f6840, 'Light', 'bright, fruity'), -1.02, -.33, .25);
 put(kit.beanJar(0x5a3822, 'Medium', 'sweet, balanced'), -.88, -.27, .2);
 put(kit.beanJar(0x2b1b13, 'Dark', 'bold, smoky'), -.74, -.33, .15);
@@ -201,6 +203,7 @@ function frame(now) {
   pigs.update((now - before) / 1000, now / 1000, teaching || calm.matches);
   if (bar.busy || pigs.moving || pigsMoved) renderer.shadowMap.needsUpdate = true; // three.js clears it after drawing
   bar.update((now - before) / 1000);
+  sound.update(bar.heard);
   before = now;
   if (!calm.matches) {
     if (!teaching) cafe.update(now / 1000);

@@ -1,5 +1,6 @@
 // Run: node src/coffee.test.mjs
 import { BACK, PLACES, trail, choose } from './trails.js';
+import { loudness } from './sound.js';
 import assert from 'node:assert/strict';
 import { CLOSE, judge, gramsAt, secondsAt, extraction, verdict, suggestSteps, fault, bestDial, firstMove, TASTE, STYLES, HEAT, strength, retune, COLD_MILK, steamMilk, milkFault } from './coffee.js';
 
@@ -100,4 +101,35 @@ for (const [[x, z, turn], [x2, z2]] of PLACES) {
 PLACES.forEach((_, i) => { for (const scared of [true, false]) for (const pick of [0, .5, .999]) {
   assert(Math.abs(PLACES[choose(i, scared, () => pick)][0][0] - PLACES[i][0][0]) > (scared ? .6 : .3), 'somewhere new, and far when scared');
 } });
-console.log('coffee model and pigs ok');
+// Free practice: from any settings, following the advice one change at a time ends in a good shot.
+for (const roast of ['light', 'medium', 'dark']) for (const days of [12, 38]) for (const target of Object.values(STYLES))
+  for (let start = 1; start <= 30; start++) for (let heat = 88; heat <= 96; heat++) {
+    const s = { grams: target + 9, target, grind: start, best: bestDial(roast, days), warmer: heat - HEAT[roast], prep: { dose: 20 } }, seen = [];
+    for (let f; (f = fault(s)) && seen.length < 14; seen.push(f)) {
+      if (f === 'dose') s.prep.dose = 18;
+      if (f === 'weight') s.grams = target;
+      if (f !== 'grind') continue;
+      const time = secondsAt(target, s.grind, s.best), move = retune(time, judge(target, target, s.grind, s.best, s.warmer));
+      if (move === 'hotter') s.warmer++;
+      else if (move === 'cooler') s.warmer--;
+      else {
+        assert.equal(Math.sign(suggestSteps(time)), move === 'finer' ? -1 : 1, `the step hint agrees with "${move}"`);
+        s.grind += suggestSteps(time);
+      }
+      const degrees = s.warmer + HEAT[roast];
+      assert.ok(s.grind >= 1 && s.grind <= 30 && degrees >= 88 && degrees <= 96, `advice stays on the dials: ${roast} ${days} ${target} from ${start}, ${heat}`);
+    }
+    assert.equal(fault(s), null, `${roast}, ${days} days, ${target} g, from dial ${start} at ${heat} degrees`);
+    assert.deepEqual(seen.slice(0, 2), ['dose', 'weight']);
+  }
+
+// Sound: silent at rest, tearing while air goes in, a screech only when the tip went under too soon.
+const heard = { grinding: false, pump: false, flow: 0, purging: false, pouring: false, steam: null };
+const loud = (now) => Object.entries(loudness({ ...heard, ...now })).filter(([, v]) => v).map(([k]) => k);
+assert.deepEqual(loud({}), []);
+assert.deepEqual(loud({ steam: { deep: false, air: 5 } }), ['hiss', 'tear', 'roll']);
+assert.deepEqual(loud({ steam: { deep: true, air: 30 } }), ['hiss', 'roll']);
+assert.deepEqual(loud({ steam: { deep: true, air: 5 } }), ['hiss', 'roll', 'screech']);
+assert.deepEqual(loud({ pump: true, flow: 1.5 }), ['pump', 'trickle']);
+
+console.log('coffee model, sounds and pigs ok');

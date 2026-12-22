@@ -1,12 +1,12 @@
 # 豚豚珈琲 (pig pig coffee)
 
-Learn to make espresso and milk drinks in a 3D Japanese café. Eight short lessons, each one to watch, do with hints, or do from memory.
+Learn to make espresso and milk drinks in a 3D Japanese café. Eight short lessons, each one to watch, do with hints, or do from memory. Then free practice with any beans and any drink.
 
 **Open it:** https://bryanhml.github.io/learn_coffee/ (made for a laptop or desktop)
 
 **Run it on your computer:** `python serve.py`, then open http://localhost:8123
 
-**Test the coffee maths and the pigs' paths:** `node src/coffee.test.mjs`
+**Test the coffee maths, the sounds and the pigs' paths:** `node src/coffee.test.mjs`
 
 **Test a whole lesson:** with the café running, `node src/play.test.mjs` (needs Chrome)
 
