@@ -86,7 +86,7 @@ assert.deepEqual([steam(6, 20), steam(6, 35), steam(6, 40), steam(1, 30.5), stea
 
 // The pigs: every way they can go keeps them on the counter and clear of what stands there.
 // [left, right, back, front] in metres, with room for the pigs' own width.
-const THINGS = { machine: [-.18, .181, -.472, -.028], grinder: [-.514, -.329, -.378, -.142], jug: [.424, .558, -.235, -.109], tray: [.38, .74, -.306, -.054], cup: [.778, .942, -.062, .102], vase: [1.242, 1.358, -.418, -.302] };
+const THINGS = { machine: [-.18, .181, -.472, -.028], grinder: [-.514, -.329, -.378, -.142], jug: [.424, .558, -.235, -.109], tray: [.38, .74, -.306, -.054], cup: [.778, .942, -.062, .102], plant: [1.25, 1.44, -.47, -.28] };
 for (const from of PLACES.flat()) for (const to of PLACES.flat()) {
   const way = trail(from, to);
   for (let i = 1; i < way.length; i++) for (let k = 0; k <= 200; k++) {

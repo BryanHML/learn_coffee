@@ -113,35 +113,94 @@ function lantern() {
   return g;
 }
 
-function blossomVase() {
-  const g = new THREE.Group();
-  add(g, lathe([[0, 0], [.035, 0], [.055, .04], [.058, .08], [.035, .14], [.016, .175], [.02, .2], [.015, .2], [.012, .17], [0, .17]],
-    mat.celadon, { bevel: .008 }));
-  const bark = new THREE.MeshStandardMaterial({ color: 0x4a3528, roughness: .95 });
-  const branches = [
-    [[0, .15, 0], [.02, .3, .01], [-.04, .45, 0], [-.02, .62, .03]],
-    [[0, .3, .01], [.09, .4, .03], [.13, .52, .02]],
-    [[-.03, .42, 0], [-.12, .5, -.02], [-.17, .6, .01]],
-  ];
-  const spots = [];
-  branches.forEach((pts, i) => {
-    add(g, tube(pts, i ? .0026 : .004, bark));
-    const curve = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p)));
-    for (let k = 0; k < 16; k++) spots.push(curve.getPoint(.4 + Math.random() * .6));
-  });
-  const petal = new THREE.SphereGeometry(.009, 10, 6).scale(1, .22, .72).translate(.009, .002, 0);
-  const flowers = new THREE.InstancedMesh(petal, new THREE.MeshStandardMaterial({ color: 0xf8d3da, roughness: .8 }), spots.length * 5);
-  const o = new THREE.Object3D(), spin = new THREE.Quaternion(), tilt = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
-  spots.forEach((s, i) => {
-    tilt.setFromEuler(new THREE.Euler(Math.random() * 6.28, 0, Math.random() * 6.28));
-    o.position.copy(s).add(new THREE.Vector3().randomDirection().multiplyScalar(.009));
-    for (let k = 0; k < 5; k++) {
-      o.quaternion.copy(tilt).multiply(spin.setFromAxisAngle(up, k * Math.PI * 2 / 5));
-      o.updateMatrix();
-      flowers.setMatrixAt(i * 5 + k, o.matrix);
+// A philodendron in a white pot, copied from a photo. The front of the photo is +z.
+const LEAF = [[0, -.02], [.012, -.17], [.09, -.29], [.21, -.28], [.305, -.14], [.33, .05], [.3, .28], [.225, .55], [.13, .78], [.045, .94], [0, 1]]; // right half: x across, y from the stem to the tip
+const outline = new THREE.CatmullRomCurve3(LEAF.map(([x, y]) => new THREE.Vector3(x, y, 0))).getPoints(48);
+
+// One unit long, with the stem at the origin and the tip at y = 1.
+function leafShape(arch, cup, phase) {
+  const place = [], uv = [], index = [], across = 8, rows = outline.length;
+  for (const side of [-1, 1]) outline.forEach((edge, i) => {
+    for (let k = 0; k <= across; k++) {
+      const s = k / across, x = edge.x * s, middle = Math.max(edge.y, 0), y = middle + (edge.y - middle) * s;
+      const z = arch * 4 * y * (1 - y) + cup * x * (1 - x * 1.4) + Math.sin(y * 9 + phase + side) * .05 * x;
+      place.push(side * x, y, z); uv.push(.5 + side * x, (y + .35) / 1.4);
+      if (i < rows - 1 && k < across) {
+        const n = (side > 0 ? rows * (across + 1) : 0) + i * (across + 1) + k, m = n + across + 1;
+        index.push(...(side > 0 ? [n, n + 1, m, m, n + 1, m + 1] : [n, m, n + 1, m, m + 1, n + 1]));
+      }
     }
   });
-  add(g, flowers);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(place, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(index);
+  g.computeVertexNormals();
+  return g;
+}
+
+// The veins leave the middle and curve towards the tip. `draw` gets each one as a path.
+function veins(c, w, h, draw) {
+  const y = (v) => h - (v + .35) / 1.4 * h;
+  for (let v = -.1; v < .92; v += .062) for (const side of [-1, 1]) {
+    c.beginPath(); c.moveTo(w / 2, y(Math.max(v, 0)));
+    c.quadraticCurveTo(w / 2 + side * w * .2, y(v + (v < 0 ? -.05 : .05)), w / 2 + side * w * .4, y(v + (v < .05 ? -.1 : .27)));
+    draw();
+  }
+  c.beginPath(); c.moveTo(w / 2, y(-.02)); c.lineTo(w / 2, y(1));
+}
+const leafBumps = () => canvasTexture(512, 512, (c, w, h) => {
+  c.fillStyle = '#999'; c.fillRect(0, 0, w, h);
+  c.filter = 'blur(5px)'; c.strokeStyle = '#333'; c.lineWidth = 9;
+  veins(c, w, h, () => c.stroke());
+  c.lineWidth = 14; c.stroke();
+}, false);
+// `lime` is how much of the leaf is yellow-green, from 0 to 1.
+function leafSkin(lime, bumpMap) {
+  const map = canvasTexture(512, 512, (c, w, h) => {
+    c.fillStyle = lime > .5 ? '#47822f' : '#143d25'; c.fillRect(0, 0, w, h);
+    c.filter = 'blur(2px)';
+    for (let i = 0; i < 170 * lime; i++) { // streaks that follow the veins
+      const x = Math.random() * w, y = Math.random() * h, edge = Math.abs(x / w - .5) * 2;
+      if (lime < .5 && edge < .22) continue;
+      c.fillStyle = ['#b9cc55', '#8fb543', '#cfd977', '#2f6a35'][i % 4]; c.globalAlpha = .75;
+      c.beginPath(); c.ellipse(x, y, 8 + Math.random() * 38, 3 + Math.random() * 9, x < w / 2 ? .7 : -.7, 0, 7); c.fill();
+    }
+    c.globalAlpha = .3; c.filter = 'blur(1px)'; c.strokeStyle = lime > .5 ? '#c3d678' : '#4b7d50'; c.lineWidth = 2.5;
+    veins(c, w, h, () => c.stroke());
+    c.globalAlpha = .9; c.strokeStyle = lime > .5 ? '#c6d884' : '#7fa566'; c.lineWidth = 5; c.stroke();
+  });
+  return new THREE.MeshPhysicalMaterial({ map, bumpMap, bumpScale: .9, roughness: .5, specularIntensity: .45, clearcoat: .12, clearcoatRoughness: .4, side: THREE.DoubleSide });
+}
+
+function pottedPlant() {
+  const g = new THREE.Group(), RIM = .173;
+  add(g, lathe([[0, 0], [.079, 0], [.095, RIM], [.0905, RIM], [.088, RIM - .03], [0, RIM - .03]], mat.ceramic, { bevel: .0025 }));
+  add(g, cyl(.0885, .012, new THREE.MeshStandardMaterial({ color: 0x2b1f17, roughness: 1 })), 0, RIM - .022, 0);
+
+  const bumps = leafBumps(), [dark, edged, lime] = [0, .49, 1].map((n) => leafSkin(n, bumps));
+  const stem = new THREE.MeshStandardMaterial({ color: 0x6a5a34, roughness: .55 }), red = new THREE.MeshStandardMaterial({ color: 0x7d3a30, roughness: .55 });
+  // Read off the photo in its pixels: [where the stem ends, the tip, the way the leaf faces, its skin]. The third number is towards you.
+  const at = (x, y, z) => new THREE.Vector3((x - 288) * .00133, RIM + (388 - y) * .00133, z * .00133);
+  [
+    [[234, 158, -10], [146, 236, 25], [-.55, .35, .75], lime],
+    [[356, 162, -30], [441, 101, -10], [-.35, .75, .55], dark],
+    [[280, 194, 45], [285, 304, 78], [.08, .3, 1], dark],
+    [[372, 252, 35], [419, 382, 62], [.35, .3, .9], dark],
+    [[226, 212, -40], [116, 298, -30], [-.4, .85, .3], edged],
+    [[212, 262, 20], [139, 333, 45], [-.45, .8, .4], edged],
+    [[237, 272, 70], [249, 354, 92], [-.1, .25, 1], lime],
+    [[340, 226, -70], [392, 204, -105], [.1, .8, .6], dark],
+  ].forEach(([from, to, face, skin], i) => {
+    const base = at(...from), along = at(...to).sub(base), size = along.length();
+    const y = along.normalize(), z = new THREE.Vector3(...face), x = new THREE.Vector3().crossVectors(y, z).normalize();
+    const leaf = add(g, new THREE.Mesh(leafShape(.07, .2, i * 1.7), skin));
+    leaf.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z.crossVectors(x, y)));
+    leaf.scale.setScalar(size); leaf.position.copy(base);
+    const root = new THREE.Vector3((from[0] - 288) * .00026, RIM - .02, from[2] * .0003);
+    const bend = root.clone().lerp(base, .55); bend.y += .05;
+    add(g, tube([root, root.clone().lerp(bend, .5), bend, base].map((p) => p.toArray()), .0028, stem));
+    const sheath = new THREE.Mesh(new THREE.ConeGeometry(.0052, .13, 12), red), up = bend.clone().sub(root).normalize(); // the red foot of each stem
+    add(g, sheath, ...root.clone().addScaledVector(up, .058).toArray()).quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), up);
+  });
   return g;
 }
 
@@ -178,7 +237,7 @@ export function buildCafe(scene) {
   for (let x = -2.4; x <= 2.4; x += .4) wood(.018, .86, .02, x, .45, .215);
 
   for (const x of [-1.45, 1.55]) { const l = lantern(); l.position.set(x, 2.1, .12); g.add(l); }
-  const vase = blossomVase(); vase.position.set(1.3, COUNTER, -.36); g.add(vase);
+  const plant = pottedPlant(); plant.position.set(1.345, COUNTER, -.375); plant.rotation.y = -.8; g.add(plant); // turned to face the first view
 
   const outside = landscape(), falling = petals(70);
   scene.add(outside, falling);
