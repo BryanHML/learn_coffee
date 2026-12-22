@@ -2,10 +2,15 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
-const loader = new THREE.TextureLoader();
+// Pictures are unpacked in the background, already upside down as WebGL wants them.
+const loader = new THREE.ImageBitmapLoader().setOptions({ imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+export const loading = []; // a promise for each picture
 
 export function loadTexture(url, srgb = false) {
-  const t = loader.load(url);
+  const t = new THREE.Texture();
+  t.flipY = false;
+  t.onUpdate = () => { t.onUpdate = null; t.image.close(); }; // the graphics card has its copy
+  loading.push(loader.loadAsync(url).then((image) => { t.image = image; t.needsUpdate = true; return t; }));
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.anisotropy = 8;
   if (srgb) t.colorSpace = THREE.SRGBColorSpace;
@@ -25,7 +30,7 @@ function scanned(name, options = {}) {
 export function canvasTexture(w, h, draw, srgb = true) {
   const c = document.createElement('canvas');
   c.width = w; c.height = h;
-  draw(c.getContext('2d'), w, h);
+  draw(c.getContext('2d', { willReadFrequently: true }), w, h); // drawn by the processor, so the graphics card stays free
   const t = new THREE.CanvasTexture(c);
   t.anisotropy = 8;
   if (srgb) t.colorSpace = THREE.SRGBColorSpace;

@@ -2,16 +2,16 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { buildCafe, COUNTER } from './cafe.js';
-import { mat, canvasTexture } from './kit.js';
+import { mat, canvasTexture, loading } from './kit.js';
 import * as kit from './equipment.js';
 import { createBar } from './bar.js';
 import { createLessons } from './lessons.js';
 
 const progress = window.progress; // the loading bar in index.html
 progress(20);
-THREE.DefaultLoadingManager.onProgress = (url, loaded, total) => progress(20 + Math.round(70 * loaded / total));
 
-const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+const context = await graphics; // from index.html
+const renderer = new THREE.WebGLRenderer({ canvas: context?.canvas, context });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.shadowMap.enabled = true;
 // Shadows are redrawn only while something on the counter moves (see frame).
@@ -190,28 +190,54 @@ function frame(now) {
   renderer.render(scene, camera);
 }
 
+// Everything below is done in small steps with a breath between them. One long step
+// would keep the graphics card busy and freeze the loading animation.
+const breathe = () => new Promise((r) => setTimeout(r, 16));
+
+// Prepares every material in the background, for the screen or for a picture (`into`).
+async function prepare(what, into = null) {
+  const parts = [];
+  what.traverse((o) => { if (o.material) parts.push(o); });
+  renderer.setRenderTarget(into);
+  let since = performance.now();
+  for (const part of parts) {
+    renderer.compile(part, camera, what);
+    if (performance.now() - since > 6) { await breathe(); since = performance.now(); }
+  }
+  renderer.setRenderTarget(null);
+  while (!renderer.info.programs.every((p) => p.isReady())) await breathe();
+}
+
 // Chrome looks real only if it reflects this room, so photograph the café from the counter
 // and use that for lighting. The second pass picks up light bounced in the first.
-function captureReflections() {
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  const position = new THREE.Vector3(0, COUNTER + .42, .35);
-  scene.environment = pmrem.fromScene(new RoomEnvironment(), .04).texture;
+async function captureReflections() {
+  const pmrem = new THREE.PMREMGenerator(renderer), picture = new THREE.WebGLRenderTarget(1, 1), room = new RoomEnvironment();
+  const position = new THREE.Vector3(0, COUNTER + .42, .35), size = 512; // one size, so materials are prepared once
+  await prepare(room, picture);
+  scene.environment = pmrem.fromScene(room, .04, .1, 100, { size }).texture;
+  await breathe();
+  await prepare(scene, picture);
+  progress(85);
+  await prepare(scene);
+  progress(92);
   scene.environmentIntensity = .5;
   cafe.setOutsideBrightness(3.2);
-  for (let i = 0; i < 2; i++) scene.environment = pmrem.fromScene(scene, 0, .1, 60, { size: 512, position }).texture;
+  for (let i = 0; i < 2; i++) {
+    scene.environment = pmrem.fromScene(scene, 0, .1, 60, { size, position }).texture;
+    await breathe();
+  }
   cafe.setOutsideBrightness(1);
   scene.environmentIntensity = 1;
 }
 
-THREE.DefaultLoadingManager.onLoad = () => {
-  THREE.DefaultLoadingManager.onLoad = null;
-  progress(95);
-  // Lighting the room freezes the page for a moment, so let the bar update first.
-  setTimeout(() => {
-    goTo(0, 0);
-    updateSteam(0);
-    captureReflections();
-    renderer.setAnimationLoop(frame);
-    progress(100);
-  }, 60);
-};
+for (const [i, picture] of loading.entries()) {
+  renderer.initTexture(await picture);
+  progress(20 + Math.round(50 * (i + 1) / loading.length));
+  await breathe();
+}
+goTo(0, 0);
+updateSteam(0);
+await captureReflections();
+renderer.setAnimationLoop(frame);
+await breathe();
+progress(100);

@@ -32,7 +32,8 @@
   <div class="half" aria-hidden="true"><b lang="ja">豚豚</b></div>
   <div class="half" aria-hidden="true"><b lang="ja">珈琲</b></div>
   <div class="middle">
-    <svg class="sticker" viewBox="0 0 240 240" aria-hidden="true">
+    <div class="sticker" aria-hidden="true"><!-- three layers, so the moving parts stay smooth while the page is busy -->
+    <svg viewBox="0 0 240 240">
       <defs>
         <g id="cup">
           <path d="M44 104h128v34c0 36-24 60-64 60s-64-24-64-60z"/>
@@ -46,17 +47,18 @@
       <g fill="#fff" stroke="#fff" stroke-width="22" stroke-linejoin="round"><use href="#cup"/></g>
       <g stroke="#fff"><use href="#steam" style="stroke-width:26px"/></g>
       <path d="M170 116h14c16 0 24 9 24 22s-10 25-30 25h-12" fill="none" stroke="#fff" stroke-width="34"/>
-      <g class="steam" stroke="#8fa3c8"><use href="#steam"/></g>
       <ellipse cx="108" cy="207" rx="80" ry="11" fill="#9db5a8"/>
       <path d="M170 116h14c16 0 24 9 24 22s-10 25-30 25h-12" fill="none" stroke="#c8351d" stroke-width="15"/>
       <path d="M44 104h128v34c0 36-24 60-64 60s-64-24-64-60z" fill="#c8351d"/>
       <path d="M52 176c14 14 34 22 56 22s42-8 56-22c-17 6-36 9-56 9s-39-3-56-9z" fill="#a32814"/>
       <ellipse cx="108" cy="104" rx="64" ry="13" fill="#f3efe6"/>
       <ellipse cx="108" cy="105" rx="54" ry="9" fill="#4a2413"/>
-      <g class="eyes" fill="#1b1514"><circle cx="84" cy="144" r="6.5"/><circle cx="132" cy="144" r="6.5"/></g>
       <path d="M99 153q9 9 18 0" fill="none" stroke="#1b1514" stroke-width="5" stroke-linecap="round"/>
       <g fill="#ff9d86"><ellipse cx="70" cy="158" rx="9" ry="5.5"/><ellipse cx="146" cy="158" rx="9" ry="5.5"/></g>
     </svg>
+    <svg class="steam" viewBox="0 0 240 240" stroke="#8fa3c8"><use href="#steam"/></svg>
+    <svg class="eyes" viewBox="0 0 240 240" fill="#1b1514"><circle cx="84" cy="144" r="6.5"/><circle cx="132" cy="144" r="6.5"/></svg>
+    </div>
     <p id="status" role="status">Opening the café</p>
     <div class="bar" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100"><i></i></div>
     <span id="percent" aria-hidden="true">0%</span>
@@ -72,6 +74,13 @@
     if (percent === 100) setTimeout(() => loader.classList.add('done'), 350); // let the bar be seen full
   }
   progress(5);
+  // Waking the graphics card freezes the page for a moment. Do it first, then let the cup move.
+  const graphics = new Promise((ready) => setTimeout(() => { // the pause lets the curtain appear
+    const context = document.createElement('canvas').getContext('webgl2', { alpha: false, antialias: true, powerPreference: 'high-performance' });
+    context?.getExtension('EXT_texture_filter_anisotropic'); // returns once the card is awake
+    loader.classList.add('awake');
+    ready(context);
+  }, 50));
   // Shown when the page is opened as a file, offline, or without WebGL.
   const fail = (e) => {
     if (e.target?.rel === 'stylesheet' && e.target.href.includes('fontsource')) return; // the café works without its fonts
