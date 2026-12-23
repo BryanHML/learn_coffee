@@ -94,6 +94,7 @@ This part should carry over to any hands-on subject. The sources are in [LESSON_
 - Start with the whole routine in its simplest form, then add one difficulty at a time.
 - Show good and bad examples side by side before asking for a fix.
 - Teach what to check, and in what order. Change only one thing at a time.
+- Only a from-memory round with no hints passes a lesson.
 - Bring hints back after two misses. Recommend an order, but never lock a lesson.
 - Mix problem types once the basics are in.
 - Open a new visit with a quick exercise from an earlier lesson.

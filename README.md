@@ -1,6 +1,6 @@
 # 豚豚珈琲 (pig pig coffee)
 
-Learn to make espresso and milk drinks in a 3D Japanese café. Eight short lessons, each one to watch, do with hints, or do from memory. Then free practice with any beans and any drink. Finish all eight and you get a certificate with your name, to save as a PDF or a picture.
+Learn to make espresso and milk drinks in a 3D Japanese café. Eight short lessons, each one to watch, do with hints, or do from memory. Then free practice with any beans and any drink. You pass a lesson by doing it from memory, all right and with no hints. Pass all eight and you get a certificate with your name, to save as a PDF or a picture.
 
 **Open it:** https://bryanhml.github.io/learn_coffee/ (made for a laptop or desktop)
 

@@ -27,6 +27,8 @@ Check every lesson against this page before building it.
 5. **Repeat** with a different starting point. Hints fade as you succeed and return after two misses.
 
 Every lesson lets you start at any of three points: watch, with hints, or from memory.
+From memory is the test. You pass the lesson only if everything is right and no hint was shown. A wrong pick brings a hint, so it means another go. Nothing is locked.
+With hints, a wrong result (outside 34 to 38 g, for example) means making it again before the test.
 In lesson 8 you pick a drink first, then one of those three. "Surprise orders" mixes three drinks from memory.
 
 Each session opens with one shot from an earlier lesson, without hints.

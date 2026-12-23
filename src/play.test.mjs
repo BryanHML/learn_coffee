@@ -1,5 +1,5 @@
 // Opens the café in a hidden Chrome the size of a small laptop window and plays it with real mouse clicks, at 6 times speed:
-// a mocha in lesson 8, with hints and then from memory, the certificate, and a latte in free practice.
+// a mocha in lesson 8, with hints (once poured short, so made again), then from memory with one wrong pick (no pass), then without (a pass), the certificate, and a latte in free practice.
 // Run `python serve.py`, then: node src/play.test.mjs [address]. Set CHROME if Chrome is somewhere unusual.
 // shortcut: lessons 1 to 7 are only checked for loading. Add a player per lesson when one breaks.
 import assert from 'node:assert/strict';
@@ -53,12 +53,18 @@ async function play(js, mouse, type) {
     await click('Clear up');
     return passed;
   };
-  const mocha = async () => { await click('Chocolate', 'Milk with thin foam'); await pour(176); return clearUp(); };
+  const mocha = async (ml = 176) => { await click('Chocolate', 'Milk with thin foam'); await pour(ml); return clearUp(); };
   await when(`document.getElementById('loader').classList.contains('done')`);
   await new Promise((r) => setTimeout(r, 1200)); // the curtain is still opening
   await click('8', 'Mocha', 'Make it with hints');
+  const short = await mocha(100); // too little milk: it has to be made again
   const hints = await mocha();
   await click('Start');
+  await click('Nothing'); // a wrong pick shows the answer, so it can't pass
+  const slipped = await mocha();
+  await when(`title() === 'Not a pass this time'`);
+  const early = await js(`localStorage.getItem('espresso.finished')`);
+  await click('Pick another drink', 'Mocha', 'Make it from memory');
   const memory = await mocha();
   await when(`title() === 'You know the mocha'`);
   await js(`localStorage.setItem('espresso.finished', '[1,2,3,4,5,6,7,8]')`); // as if the others were done too
@@ -84,7 +90,7 @@ async function play(js, mouse, type) {
   const bar = await js(`(({ x, y, width, height }) => ({ x: x + width / 2, y: y + height / 2 }))(document.querySelector('#sound input').getBoundingClientRect())`);
   await mouse('mouseWheel', bar.x, bar.y, { deltaX: 0, deltaY: -100 });
   await when(`document.querySelector('#sound output').textContent === '30%'`);
-  return { hints, memory, stamped, latte };
+  return { short, hints, slipped, early, memory, stamped, latte };
 }
 
 const profile = mkdtempSync(join(tmpdir(), 'cafe-')), port = join(profile, 'DevToolsActivePort');
@@ -114,7 +120,7 @@ try {
   };
   const mouse = (type, x, y, more = { button: 'left', clickCount: 1 }) => send('Input.dispatchMouseEvent', { type, x, y, ...more });
   await send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: profile });
-  assert.deepEqual(await play(js, mouse, (text) => send('Input.insertText', { text })), { hints: true, memory: true, stamped: true, latte: true });
+  assert.deepEqual(await play(js, mouse, (text) => send('Input.insertText', { text })), { short: false, hints: true, slipped: false, early: null, memory: true, stamped: true, latte: true });
   assert.equal(readFileSync(join(profile, 'Pig Pig Coffee certificate.pdf'), 'latin1').slice(0, 5), '%PDF-');
   assert.deepEqual(errors, []);
   console.log('lesson 8, the certificate and free practice play from start to finish');
